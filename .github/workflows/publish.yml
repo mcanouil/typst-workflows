@@ -31,7 +31,9 @@ jobs:
           exit 1
 
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Read the version
         id: version
@@ -43,7 +45,8 @@ jobs:
 
       - name: Get the token
         id: token
-        uses: mcanouil/release-actions/token@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
@@ -53,7 +56,8 @@ jobs:
 
       - name: Find the release
         id: release
-        uses: mcanouil/typst-workflows/actions/find-release@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/find-release@v2 # zizmor: ignore[unpinned-uses]
         with:
           version: ${{ steps.version.outputs.version }}
           asset: ${{ steps.version.outputs.name }}-${{ steps.version.outputs.version }}.tar.gz
@@ -62,7 +66,8 @@ jobs:
       - name: Ask Typst Universe
         id: served
         if: ${{ steps.release.outputs.state == 'draft' }}
-        uses: mcanouil/typst-workflows/actions/universe-served@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/universe-served@v2 # zizmor: ignore[unpinned-uses]
         with:
           name: ${{ steps.version.outputs.name }}
           version: ${{ steps.version.outputs.version }}

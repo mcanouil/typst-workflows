@@ -18,8 +18,22 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        go install mvdan.cc/sh/v3/cmd/shfmt@v3.14.1
-        printf '%s/bin\n' "$(go env GOPATH)" >> "${GITHUB_PATH}"
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+        Linux-X64) asset=shfmt_v3.14.1_linux_amd64 sha256=76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf ;;
+        Linux-ARM64) asset=shfmt_v3.14.1_linux_arm64 sha256=5f2db09dae91fca848f7adbdd014632e921a383863a2ad7e0450ad3aba0c6489 ;;
+        macOS-X64) asset=shfmt_v3.14.1_darwin_amd64 sha256=d33eee0da0f92835b3562e9767a05cee7e4eaeef47daa03bfd09da17b4b590a6 ;;
+        macOS-ARM64) asset=shfmt_v3.14.1_darwin_arm64 sha256=b7c872db63553ccffc7253aba3ed7d4885a27d83f1ba567b1138c6315a5847e5 ;;
+        *)
+          printf 'lint-shell: no shfmt binary for %s on %s. Use a Linux or macOS runner.\n' "${RUNNER_ARCH}" "${RUNNER_OS}" >&2
+          exit 1
+          ;;
+        esac
+        mkdir -p "${RUNNER_TEMP}/shfmt-bin"
+        curl -fsSL -o "${RUNNER_TEMP}/shfmt-bin/shfmt" \
+          "https://github.com/mvdan/sh/releases/download/v3.14.1/${asset}"
+        printf '%s  %s\n' "${sha256}" "${RUNNER_TEMP}/shfmt-bin/shfmt" | shasum -a 256 -c -
+        chmod +x "${RUNNER_TEMP}/shfmt-bin/shfmt"
+        printf '%s/shfmt-bin\n' "${RUNNER_TEMP}" >>"${GITHUB_PATH}"
 
     - name: Run shellcheck and shfmt
       shell: bash

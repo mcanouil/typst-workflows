@@ -23,24 +23,33 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Run actionlint
         shell: bash
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
           set -euo pipefail
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "${RUNNER_TEMP}/${archive}" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          printf '%s  %s\n' "${ACTIONLINT_SHA256}" "${RUNNER_TEMP}/${archive}" | sha256sum --check --strict -
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" actionlint
           # actionlint 1.7.12 bundles metadata for create-github-app-token@v3 that
           # predates `client-id`, which v3 declares and prefers over the
           # deprecated `app-id`. These two flags drop exactly that pair of false
           # positives.
-          ./actionlint -color \
+          "${RUNNER_TEMP}/actionlint" -color \
             -ignore 'input "client-id" is not defined in action "actions/create-github-app-token@v3"' \
             -ignore 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
 
       # The one local reference: it lints with the action at the commit under test.
       - name: Lint shell scripts
-        uses: ./actions/lint-shell
+        uses: ./actions/lint-shell # zizmor: ignore[self-repository]
         with:
           shellcheck-paths: "actions/*/*.sh tests/*.sh"
           shfmt-paths: "actions/*/*.sh tests/*.sh"

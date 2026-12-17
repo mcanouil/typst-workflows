@@ -38,27 +38,31 @@ jobs:
       # its checks would never run.
       - name: Get the App token
         id: token
-        uses: mcanouil/release-actions/token@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
           require-app: true
 
       - name: Checkout repository
-        uses: actions/checkout@v7
+        # zizmor: ignore[artipacked] the land step pushes with the credentials of this checkout.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           token: ${{ steps.token.outputs.token }}
 
       - name: Bump the pins
         id: pins
-        uses: mcanouil/typst-workflows/actions/bump-pins@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/bump-pins@v2 # zizmor: ignore[unpinned-uses]
         with:
           packages: ${{ inputs.packages }}
           token: ${{ steps.token.outputs.token }}
 
       - name: Open the pull request
         if: ${{ steps.pins.outputs.any == 'true' }}
-        uses: mcanouil/release-actions/land@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/land@v1 # zizmor: ignore[unpinned-uses]
         with:
           mode: pull-request
           merge: none

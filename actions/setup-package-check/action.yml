@@ -19,18 +19,18 @@ runs:
     # cargo install rebuilds from scratch on every run, so the binary is cached.
     - name: Restore the binary
       id: cache
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cargo/bin/typst-package-check
         key: typst-package-check-${{ steps.rev.outputs.rev }}
 
     - name: Install the Rust toolchain
       if: steps.cache.outputs.cache-hit != 'true'
-      uses: dtolnay/rust-toolchain@stable
+      uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
     - name: Cache cargo
       if: steps.cache.outputs.cache-hit != 'true'
-      uses: Swatinem/rust-cache@v2
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
     - name: Install typst-package-check
       if: steps.cache.outputs.cache-hit != 'true'

@@ -39,7 +39,8 @@ jobs:
     steps:
       - name: Get the token
         id: token
-        uses: mcanouil/release-actions/token@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
@@ -48,7 +49,8 @@ jobs:
           require-app: true
 
       - name: Checkout repository
-        uses: actions/checkout@v7
+        # zizmor: ignore[artipacked] the land step pushes with the credentials of this checkout.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Every tag but no history, since the bump reads the latest tag with
           # git tag --list.
@@ -58,7 +60,8 @@ jobs:
 
       - name: Bump the version
         id: bump
-        uses: mcanouil/release-actions/bump@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/bump@v1 # zizmor: ignore[unpinned-uses]
         with:
           bump: ${{ inputs.version }}
           version-source: tag
@@ -97,7 +100,8 @@ jobs:
       # tree it has checked.
       - name: Push the version
         id: push
-        uses: mcanouil/release-actions/land@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/land@v1 # zizmor: ignore[unpinned-uses]
         with:
           mode: push
           files: ${{ steps.bump.outputs.files }}
@@ -106,7 +110,8 @@ jobs:
 
       - name: Compose the release body
         id: notes
-        uses: mcanouil/release-actions/notes@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/notes@v1 # zizmor: ignore[unpinned-uses]
         with:
           notes-file: ${{ steps.bump.outputs.notes-file }}
           version: ${{ steps.bump.outputs.version }}
@@ -118,7 +123,8 @@ jobs:
       # Lightweight tags, deliberately: GitHub does not peel an annotated tag to
       # its commit when it resolves a relative workflow reference.
       - name: Create the release
-        uses: mcanouil/release-actions/release@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/release@v1 # zizmor: ignore[unpinned-uses]
         with:
           version: ${{ steps.bump.outputs.version }}
           tag-prefix: ${{ env.TAG_PREFIX }}

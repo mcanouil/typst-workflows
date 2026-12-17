@@ -29,6 +29,6 @@ runs:
         echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
     - name: Install Typst
-      uses: typst-community/setup-typst@v5
+      uses: typst-community/setup-typst@fbac17edf51dfb2f55acc53e0519c58fc4c9f597 # v5
       with:
         typst-version: ${{ steps.read.outputs.version }}

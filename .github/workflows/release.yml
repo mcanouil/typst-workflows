@@ -78,7 +78,8 @@ jobs:
           exit 1
 
       - name: Checkout repository
-        uses: actions/checkout@v7
+        # zizmor: ignore[artipacked] the ls-remote of the last plan step reads the remote with the credentials of this checkout.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Check the bump
         shell: bash
@@ -96,7 +97,7 @@ jobs:
 
       - name: Set up Lua
         if: ${{ inputs.bump != 'none' && inputs.after-bump != '' && inputs.needs-lua }}
-        uses: leafo/gh-actions-lua@v13
+        uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13
         with:
           luaVersion: "5.4"
 
@@ -106,7 +107,8 @@ jobs:
       - name: Try the bump
         id: probe
         if: ${{ inputs.bump != 'none' }}
-        uses: mcanouil/release-actions/bump@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/bump@v1 # zizmor: ignore[unpinned-uses]
         with:
           bump: ${{ inputs.bump }}
           ecosystems: typst, citation
@@ -146,7 +148,8 @@ jobs:
       # here rather than after the checks. A dry run pushes nothing.
       - name: Get the token
         id: token
-        uses: mcanouil/release-actions/token@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
@@ -154,7 +157,8 @@ jobs:
 
       - name: Find the release
         id: release
-        uses: mcanouil/typst-workflows/actions/find-release@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/find-release@v2 # zizmor: ignore[unpinned-uses]
         with:
           version: ${{ steps.version.outputs.version }}
           asset: ${{ steps.version.outputs.name }}-${{ steps.version.outputs.version }}.tar.gz
@@ -165,7 +169,8 @@ jobs:
       - name: Ask Typst Universe
         id: served
         if: ${{ inputs.bump == 'none' }}
-        uses: mcanouil/typst-workflows/actions/universe-served@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/universe-served@v2 # zizmor: ignore[unpinned-uses]
         with:
           name: ${{ steps.version.outputs.name }}
           version: ${{ steps.version.outputs.version }}
@@ -175,7 +180,8 @@ jobs:
       - name: Read the release notes
         id: notes
         if: ${{ inputs.bump == 'none' }}
-        uses: mcanouil/release-actions/notes@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/notes@v1 # zizmor: ignore[unpinned-uses]
         with:
           version: ${{ steps.version.outputs.version }}
           section-heading: ""
@@ -217,7 +223,8 @@ jobs:
   checks:
     name: Checks
     needs: plan
-    uses: mcanouil/typst-workflows/.github/workflows/checks.yml@v2
+    # Sibling reference on its moving major tag, which callers rely on.
+    uses: mcanouil/typst-workflows/.github/workflows/checks.yml@v2 # zizmor: ignore[unpinned-uses]
     with:
       needs-lua: ${{ inputs.needs-lua }}
       needs-quarto: ${{ inputs.needs-quarto }}
@@ -241,19 +248,21 @@ jobs:
     steps:
       - name: Get the token
         id: token
-        uses: mcanouil/release-actions/token@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
 
       - name: Checkout repository
-        uses: actions/checkout@v7
+        # zizmor: ignore[artipacked] the land step pushes with the credentials of this checkout.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           token: ${{ steps.token.outputs.token }}
 
       - name: Set up Lua
         if: ${{ inputs.needs-lua }}
-        uses: leafo/gh-actions-lua@v13
+        uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13
         with:
           luaVersion: "5.4"
 
@@ -274,7 +283,8 @@ jobs:
       - name: Write the version
         id: bump
         if: ${{ inputs.bump != 'none' }}
-        uses: mcanouil/release-actions/bump@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/bump@v1 # zizmor: ignore[unpinned-uses]
         with:
           bump: ${{ inputs.bump }}
           date: ${{ needs.plan.outputs.date }}
@@ -298,7 +308,8 @@ jobs:
       # changelog by version.
       - name: Read the release notes
         id: notes
-        uses: mcanouil/release-actions/notes@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/notes@v1 # zizmor: ignore[unpinned-uses]
         with:
           notes-file: ${{ steps.bump.outputs.notes-file }}
           version: ${{ needs.plan.outputs.version }}
@@ -311,7 +322,8 @@ jobs:
       # same generated notes.
       - name: Compose the release body
         id: release-notes
-        uses: mcanouil/release-actions/notes@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/notes@v1 # zizmor: ignore[unpinned-uses]
         with:
           notes-file: ${{ steps.bump.outputs.notes-file }}
           version: ${{ needs.plan.outputs.version }}
@@ -332,7 +344,7 @@ jobs:
           done
 
       - name: Upload the archives
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-archives
           path: ${{ runner.temp }}/assets
@@ -344,7 +356,8 @@ jobs:
       - name: Push the version
         id: land
         if: ${{ inputs.bump != 'none' && !inputs.dry-run }}
-        uses: mcanouil/release-actions/land@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/land@v1 # zizmor: ignore[unpinned-uses]
         with:
           mode: push
           files: ${{ steps.bump.outputs.files }}
@@ -354,7 +367,8 @@ jobs:
       # with bump none, which creates the missing draft.
       - name: Draft the release
         if: ${{ !inputs.dry-run && needs.plan.outputs.state == 'none' }}
-        uses: mcanouil/release-actions/release@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/release@v1 # zizmor: ignore[unpinned-uses]
         with:
           version: ${{ needs.plan.outputs.version }}
           body-file: ${{ steps.release-notes.outputs.body-file }}
@@ -370,7 +384,8 @@ jobs:
       # and replaces its assets here.
       - name: Update the draft
         if: ${{ !inputs.dry-run && needs.plan.outputs.state == 'draft' }}
-        uses: mcanouil/typst-workflows/actions/update-draft@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/update-draft@v2 # zizmor: ignore[unpinned-uses]
         with:
           version: ${{ needs.plan.outputs.version }}
           name: ${{ needs.plan.outputs.name }}
@@ -406,13 +421,15 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # One token for this repository, whose draft holds the archive, and for
       # the fork, which the App syncs and pushes to.
       - name: Create GitHub App token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
           client-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_KEY }}
@@ -424,7 +441,8 @@ jobs:
       # The git identity of the App, for the commit on the fork. The token
       # above stays, because it reaches the fork as well as this repository.
       - name: Set up the Git user
-        uses: mcanouil/release-actions/token@v1
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
         with:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
@@ -432,7 +450,7 @@ jobs:
       # The archives in a dry run. A real run then replaces the archive with the
       # one in the draft.
       - name: Download the release artefact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release-archives
           path: ${{ runner.temp }}/assets
@@ -440,7 +458,8 @@ jobs:
       - name: Find the draft release
         if: ${{ !inputs.dry-run }}
         id: draft
-        uses: mcanouil/typst-workflows/actions/find-release@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/find-release@v2 # zizmor: ignore[unpinned-uses]
         with:
           version: ${{ needs.plan.outputs.version }}
           asset: ${{ needs.plan.outputs.name }}-${{ needs.plan.outputs.version }}.tar.gz
@@ -465,10 +484,12 @@ jobs:
             >"${RUNNER_TEMP}/assets/${NAME}-${VERSION}.tar.gz"
 
       - name: Set up Typst
-        uses: mcanouil/typst-workflows/actions/setup-typst@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/setup-typst@v2 # zizmor: ignore[unpinned-uses]
 
       - name: Set up typst-package-check
-        uses: mcanouil/typst-workflows/actions/setup-package-check@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/setup-package-check@v2 # zizmor: ignore[unpinned-uses]
 
       - name: Extract the archive
         shell: bash
@@ -480,7 +501,8 @@ jobs:
           mv "${check}/${NAME}-${VERSION}" "${check}/${NAME}/${VERSION}"
 
       - name: Fill the Typst package cache
-        uses: mcanouil/typst-workflows/actions/fill-package-cache@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/fill-package-cache@v2 # zizmor: ignore[unpinned-uses]
         with:
           package: ${{ runner.temp }}/check/${{ needs.plan.outputs.name }}/${{ needs.plan.outputs.version }}
           name: ${{ needs.plan.outputs.name }}
@@ -494,7 +516,8 @@ jobs:
 
       - name: Submit
         id: submit
-        uses: mcanouil/typst-workflows/actions/universe-submit@v2
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/typst-workflows/actions/universe-submit@v2 # zizmor: ignore[unpinned-uses]
         with:
           name: ${{ needs.plan.outputs.name }}
           version: ${{ needs.plan.outputs.version }}

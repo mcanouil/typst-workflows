@@ -470,4 +470,4 @@ The tests need Bash 4.4 or newer, shellcheck and shfmt.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE).
+[MIT](https://github.com/mcanouil/typst-workflows?tab=MIT-1-ov-file#readme).

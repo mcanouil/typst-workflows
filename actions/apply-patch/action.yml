@@ -1,17 +1,22 @@
 name: Apply a patch
-description: Apply a patch that another job made, after a check that it changes only the listed files.
+description: Apply a patch that another job made, after a check that it changes only the allowed files.
 
 inputs:
   patch:
     description: "The patch, as git diff --binary writes it."
     required: true
   files-list:
-    description: "A file that holds the paths that the patch can change, one per line."
-    required: true
+    description: "A file that holds the paths that the patch can change, one per line. Give this input or directory."
+    required: false
+    default: ""
+  directory:
+    description: "The directory whose files the patch can change. Give this input or files-list."
+    required: false
+    default: ""
 
 outputs:
   files:
-    description: "The paths of files-list, one per line, for the files input of land."
+    description: "The paths of files-list, one per line, or directory, for the files input of land."
     value: ${{ steps.apply.outputs.files }}
 
 runs:
@@ -23,12 +28,17 @@ runs:
       env:
         PATCH: ${{ inputs.patch }}
         FILES_LIST: ${{ inputs.files-list }}
+        DIRECTORY: ${{ inputs.directory }}
       run: |
         set -euo pipefail
         "${GITHUB_ACTION_PATH}/apply-patch.sh"
         delimiter="$(openssl rand -hex 16)"
         {
           echo "files<<${delimiter}"
-          cat "${FILES_LIST}"
+          if [[ -n "${DIRECTORY}" ]]; then
+            printf '%s\n' "${DIRECTORY}"
+          else
+            cat "${FILES_LIST}"
+          fi
           echo "${delimiter}"
         } >>"${GITHUB_OUTPUT}"

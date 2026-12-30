@@ -33,7 +33,7 @@ fi
 
 stable="${QUARTO_STABLE:-}"
 if [[ -z "${stable}" ]]; then
-  stable="$(curl -fsSL https://quarto.org/docs/download/_download.json | jq -er '.version')" || {
+  stable="$(curl -fsSL --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 https://quarto.org/docs/download/_download.json | jq -er '.version')" || {
     echo "resolve: cannot read the latest Quarto version from quarto.org; got no version. Pass quarto-version explicitly." >&2
     exit 1
   }

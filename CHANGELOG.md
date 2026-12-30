@@ -13,6 +13,9 @@ All notable changes to this project will be documented in this file.
 - fix: The release and snapshot refresh workflows refuse a change to any file under `.github/`, and stop before the push. If a bump target or `after-bump` changes such a file, make that change by hand. (#33)
 - fix: The release workflow stops when the package name or version in `typst.toml` is not well formed. The version must be `x.y.z`. (#33)
 - fix: A re-run of the failed release jobs replaces the artefacts of the earlier attempt, so the upload does not stop on an artefact that already exists. (#33)
+- fix: The docs workflow no longer sets `GH_TOKEN` while it renders and packages the site. A docs script that calls `gh` now finds no token. (#34)
+- fix: A release note or file name cannot add an output to the dependency update step, because each multi-line value now ends with a random delimiter. (#34)
+- fix: The downloads from `quarto.org` and `packages.typst.org` now time out and retry, so a stalled server cannot hold a job. (#34)
 
 ## 2.9.1 (2026-11-24)
 

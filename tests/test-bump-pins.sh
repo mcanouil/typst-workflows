@@ -11,8 +11,8 @@ value() {
 
 block() {
   awk -v name="$1" '
-    $0 == name "<<EOF" { inside = 1; next }
-    inside && $0 == "EOF" { inside = 0; next }
+    index($0, name "<<") == 1 { inside = 1; delimiter = substr($0, length(name) + 3); next }
+    inside && $0 == delimiter { inside = 0; next }
     inside
   ' <<<"$2"
 }
@@ -34,6 +34,13 @@ assert_eq "true" "$(value any "${out}")" "typst any"
 assert_eq "ci: bump typst to 0.15.1" "$(value subject "${out}")" "typst subject"
 assert_eq "typst.toml" "$(block files "${out}")" "typst files"
 assert_contains "$(block body "${out}")" "- typst 0.15.0 to 0.15.1 (https://github.com/typst/typst/releases/tag/v0.15.1)" "typst body"
+
+# Each multi-line value has a delimiter of its own, which no line can guess.
+body_delimiter="$(sed -n 's/^body<<//p' <<<"${out}")"
+files_delimiter="$(sed -n 's/^files<<//p' <<<"${out}")"
+[[ "${body_delimiter}" =~ ^[0-9a-f]{32}$ ]] || assert_eq "32 hex characters" "${body_delimiter}" "body delimiter"
+[[ "${files_delimiter}" =~ ^[0-9a-f]{32}$ ]] || assert_eq "32 hex characters" "${files_delimiter}" "files delimiter"
+[[ "${body_delimiter}" != "${files_delimiter}" ]] || assert_eq "two delimiters" "one" "delimiters differ"
 
 # Typst and a package pinned twice, tag without a v.
 reset

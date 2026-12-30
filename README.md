@@ -461,7 +461,7 @@ The tags are lightweight on purpose, because GitHub doesn't resolve an annotated
 Run the checks before you push:
 
 ```sh
-actionlint
+actionlint -ignore 'property "workflow_(repository|sha)" is not defined in object type'
 actions/lint-shell/lint-shell.sh "actions/*/*.sh tests/*.sh" "actions/*/*.sh tests/*.sh"
 tests/run.sh
 ```

@@ -40,9 +40,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
       - name: Set up Typst
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/setup-typst@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository]
 
       - name: Set up Lua
         if: ${{ inputs.needs-lua }}
@@ -69,8 +83,8 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends imagemagick
 
       - name: Run the suite
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/run-logged@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/run-logged # zizmor: ignore[self-repository]
         env:
           CHECK_ARGS: ${{ inputs.check-args }}
         with:
@@ -97,9 +111,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
       - name: Set up Typst
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/setup-typst@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository]
 
       - name: Set up Lua
         if: ${{ inputs.needs-lua }}
@@ -108,12 +136,12 @@ jobs:
           luaVersion: "5.4"
 
       - name: Set up typst-package-check
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/setup-package-check@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/setup-package-check # zizmor: ignore[self-repository]
 
       - name: Run tools/dry-release.sh
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/run-logged@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/run-logged # zizmor: ignore[self-repository]
         env:
           XDG_DATA_HOME: ${{ runner.temp }}
           STAGE_ROOT: ${{ runner.temp }}/stage
@@ -132,9 +160,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
       - name: Lint
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/lint-shell@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/lint-shell # zizmor: ignore[self-repository]
         with:
           shellcheck-paths: ${{ inputs.shellcheck-paths }}
           shfmt-paths: ${{ inputs.shfmt-paths }}

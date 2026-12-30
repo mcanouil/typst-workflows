@@ -81,6 +81,20 @@ jobs:
         # zizmor: ignore[artipacked] the ls-remote of the last plan step reads the remote with the credentials of this checkout.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
       - name: Check the bump
         shell: bash
         env:
@@ -157,8 +171,8 @@ jobs:
 
       - name: Find the release
         id: release
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/find-release@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository]
         with:
           version: ${{ steps.version.outputs.version }}
           asset: ${{ steps.version.outputs.name }}-${{ steps.version.outputs.version }}.tar.gz
@@ -169,8 +183,8 @@ jobs:
       - name: Ask Typst Universe
         id: served
         if: ${{ inputs.bump == 'none' }}
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/universe-served@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/universe-served # zizmor: ignore[self-repository]
         with:
           name: ${{ steps.version.outputs.name }}
           version: ${{ steps.version.outputs.version }}
@@ -223,8 +237,8 @@ jobs:
   checks:
     name: Checks
     needs: plan
-    # Sibling reference on its moving major tag, which callers rely on.
-    uses: mcanouil/typst-workflows/.github/workflows/checks.yml@v2 # zizmor: ignore[unpinned-uses]
+    # GitHub reads this path from the workflow commit that the caller pins.
+    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository]
     with:
       needs-lua: ${{ inputs.needs-lua }}
       needs-quarto: ${{ inputs.needs-quarto }}
@@ -259,6 +273,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           token: ${{ steps.token.outputs.token }}
+
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
 
       - name: Set up Lua
         if: ${{ inputs.needs-lua }}
@@ -384,8 +412,8 @@ jobs:
       # and replaces its assets here.
       - name: Update the draft
         if: ${{ !inputs.dry-run && needs.plan.outputs.state == 'draft' }}
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/update-draft@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/update-draft # zizmor: ignore[self-repository]
         with:
           version: ${{ needs.plan.outputs.version }}
           name: ${{ needs.plan.outputs.name }}
@@ -425,6 +453,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
       # One token for this repository, whose draft holds the archive, and for
       # the fork, which the App syncs and pushes to.
       - name: Create GitHub App token
@@ -458,8 +500,8 @@ jobs:
       - name: Find the draft release
         if: ${{ !inputs.dry-run }}
         id: draft
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/find-release@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository]
         with:
           version: ${{ needs.plan.outputs.version }}
           asset: ${{ needs.plan.outputs.name }}-${{ needs.plan.outputs.version }}.tar.gz
@@ -484,12 +526,12 @@ jobs:
             >"${RUNNER_TEMP}/assets/${NAME}-${VERSION}.tar.gz"
 
       - name: Set up Typst
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/setup-typst@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository]
 
       - name: Set up typst-package-check
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/setup-package-check@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/setup-package-check # zizmor: ignore[self-repository]
 
       - name: Extract the archive
         shell: bash
@@ -501,8 +543,8 @@ jobs:
           mv "${check}/${NAME}-${VERSION}" "${check}/${NAME}/${VERSION}"
 
       - name: Fill the Typst package cache
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/fill-package-cache@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/fill-package-cache # zizmor: ignore[self-repository]
         with:
           package: ${{ runner.temp }}/check/${{ needs.plan.outputs.name }}/${{ needs.plan.outputs.version }}
           name: ${{ needs.plan.outputs.name }}
@@ -516,8 +558,8 @@ jobs:
 
       - name: Submit
         id: submit
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/universe-submit@v2 # zizmor: ignore[unpinned-uses]
+        # Read from the checkout of the workflow commit that the caller pins.
+        uses: ./.typst-workflows/actions/universe-submit # zizmor: ignore[self-repository]
         with:
           name: ${{ needs.plan.outputs.name }}
           version: ${{ needs.plan.outputs.version }}

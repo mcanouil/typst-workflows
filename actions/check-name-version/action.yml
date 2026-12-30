@@ -1,0 +1,22 @@
+name: Check a package name and version
+description: Stop when a package name or version from a job that runs code of the caller is not well formed.
+
+inputs:
+  name:
+    description: "The package name, with lowercase letters, digits and hyphens."
+    required: true
+  version:
+    description: "The package version, as x.y.z."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check the name and the version
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        "${GITHUB_ACTION_PATH}/check-name-version.sh"

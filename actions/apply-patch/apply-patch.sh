@@ -34,14 +34,14 @@ fi
 
 entries="$(mktemp)"
 trap 'rm -f "${entries}"' EXIT
-# A rename shows only its new path. The reverse patch shows the old one.
 { git apply --numstat -z "${patch}" && git apply --numstat -z --reverse "${patch}"; } >"${entries}" ||
   die "git cannot read the patch ${patch}."
 
 while IFS= read -r -d '' entry; do
   path="${entry#*$'\t'*$'\t'}"
+  [[ "${path}" != *$'\n'* ]] || die "the patch changes $(printf %q "${path}"), which holds a newline."
   case "/${path}/" in
-  //* | */../* | */./* | */.git/* | /.github/workflows/* | /.typst-workflows/*)
+  //* | */../* | */./* | */.git/* | /.github/* | /.typst-workflows/*)
     die "the patch changes ${path}, which this job must not write."
     ;;
   esac
@@ -54,8 +54,5 @@ while IFS= read -r -d '' entry; do
   fi
 done <"${entries}"
 
-# --index refuses a file that is not as the commit has it. The reset keeps a
-# deleted file in the index, because land refuses a path that is neither on
-# disk nor in the index.
 git apply --index "${patch}" || die "the patch ${patch} does not apply to $(git rev-parse HEAD)."
 git reset --quiet

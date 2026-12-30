@@ -473,7 +473,8 @@ Run the checks before you push:
 
 ```sh
 actionlint -ignore 'property "workflow_(repository|sha)" is not defined in object type'
-actions/lint-shell/lint-shell.sh "actions/*/*.sh tests/*.sh" "actions/*/*.sh tests/*.sh"
+actions/lint-shell/lint-shell.sh ".github/scripts/*.sh actions/*/*.sh tests/*.sh" ".github/scripts/*.sh actions/*/*.sh tests/*.sh"
+zizmor .
 tests/run.sh
 ```
 

@@ -73,9 +73,8 @@ jobs:
             - file: CITATION.cff
               pattern: '^date-released: "{date}"$'
 
-      # The README tells callers which major to pin, and the workflows and
-      # actions pin each other at the same major. A major cut therefore lands
-      # all those pins as an ordinary pull request first, and this step makes
+      # The README tells callers which major to pin. A major cut therefore lands
+      # those pins as an ordinary pull request first, and this step makes
       # forgetting that impossible.
       - name: Check the README pins the major being cut
         env:

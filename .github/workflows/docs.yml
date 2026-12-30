@@ -67,10 +67,23 @@ jobs:
           ref: ${{ inputs.ref }}
           fetch-depth: 0
 
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
       - name: Build the matrix
         id: matrix
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/docs-matrix@v2 # zizmor: ignore[unpinned-uses]
+        uses: ./.typst-workflows/actions/docs-matrix # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           main-as-latest: ${{ inputs.main-as-latest }}
 
@@ -93,6 +106,20 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.ref }}
           fetch-depth: 0
+
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
 
       # The release site renders wholly from the tag: pages, site configuration
       # and Typst sources move together.
@@ -119,8 +146,7 @@ jobs:
       # Read after the ref switch, so each site compiles with its own pin.
       - name: Set up Typst
         id: typst
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/setup-typst@v2 # zizmor: ignore[unpinned-uses]
+        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
 
       - name: Restore the figure cache
         if: ${{ inputs.figure-cache != '' }}
@@ -133,8 +159,7 @@ jobs:
 
       - name: Resolve the Quarto version
         id: quarto
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/resolve-quarto@v2 # zizmor: ignore[unpinned-uses]
+        uses: ./.typst-workflows/actions/resolve-quarto # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           version: ${{ inputs.quarto-version }}
 
@@ -242,9 +267,18 @@ jobs:
           name: ${{ env.PAGES_ARTIFACT }}
           path: docs/_site
 
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Wait for the Pages artefact
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/wait-pages-artifact@v2 # zizmor: ignore[unpinned-uses]
+        uses: ./.typst-workflows/actions/wait-pages-artifact # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           name: ${{ env.PAGES_ARTIFACT }}
 

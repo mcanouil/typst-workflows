@@ -35,6 +35,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
       - name: Read the version
         id: version
         shell: bash
@@ -56,8 +70,7 @@ jobs:
 
       - name: Find the release
         id: release
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/find-release@v2 # zizmor: ignore[unpinned-uses]
+        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           version: ${{ steps.version.outputs.version }}
           asset: ${{ steps.version.outputs.name }}-${{ steps.version.outputs.version }}.tar.gz
@@ -66,8 +79,7 @@ jobs:
       - name: Ask Typst Universe
         id: served
         if: ${{ steps.release.outputs.state == 'draft' }}
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/universe-served@v2 # zizmor: ignore[unpinned-uses]
+        uses: ./.typst-workflows/actions/universe-served # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           name: ${{ steps.version.outputs.name }}
           version: ${{ steps.version.outputs.version }}

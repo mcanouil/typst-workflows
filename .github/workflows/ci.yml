@@ -41,13 +41,16 @@ jobs:
           tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" actionlint
           # actionlint 1.7.12 bundles metadata for create-github-app-token@v3 that
           # predates `client-id`, which v3 declares and prefers over the
-          # deprecated `app-id`. These two flags drop exactly that pair of false
-          # positives.
+          # deprecated `app-id`. The first two flags drop exactly that pair of
+          # false positives. The third flag covers job.workflow_repository and
+          # job.workflow_sha, which GitHub documents and actionlint 1.7.12 does
+          # not know:
+          # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context
           "${RUNNER_TEMP}/actionlint" -color \
             -ignore 'input "client-id" is not defined in action "actions/create-github-app-token@v3"' \
-            -ignore 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
+            -ignore 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"' \
+            -ignore 'property "workflow_(repository|sha)" is not defined in object type'
 
-      # The one local reference: it lints with the action at the commit under test.
       - name: Lint shell scripts
         uses: ./actions/lint-shell # zizmor: ignore[self-repository]
         with:

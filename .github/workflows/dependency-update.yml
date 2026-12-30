@@ -51,10 +51,23 @@ jobs:
         with:
           token: ${{ steps.token.outputs.token }}
 
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
       - name: Bump the pins
         id: pins
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/typst-workflows/actions/bump-pins@v2 # zizmor: ignore[unpinned-uses]
+        uses: ./.typst-workflows/actions/bump-pins # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           packages: ${{ inputs.packages }}
           token: ${{ steps.token.outputs.token }}

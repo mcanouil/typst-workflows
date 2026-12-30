@@ -43,7 +43,6 @@ assert_refused() {
   assert_eq "" "$(git status --porcelain)" "$1 leaves the tree as it was"
 }
 
-# A changed, a new, a deleted and a binary file.
 printf 'version = "0.2.0"\n' >typst.toml
 printf 'new\n' >'new file.txt'
 rm old.txt
@@ -67,11 +66,9 @@ git add -A -- typst.toml 'new file.txt' old.txt logo.png
 assert_eq "$(cat "${patch}")" "$(git diff --cached --binary --no-renames HEAD)" "landed change"
 git reset --quiet --hard
 
-# A path that the list does not have.
 printf '%s\n' typst.toml 'new file.txt' logo.png >"${list}"
 assert_refused "path outside the list" "old.txt"
 
-# The list is matched as whole lines, not as a pattern.
 printf '%s\n' typst.toml 'new file.txt' 'old.txt.bak' 'old?txt' logo.png >"${list}"
 assert_refused "path that resembles a listed one" "old.txt"
 
@@ -81,11 +78,19 @@ make_patch --find-renames
 printf 'moved.txt\n' >"${list}"
 assert_refused "rename of a path outside the list" "old.txt"
 
-# Workflow files are refused although the list has them.
-printf 'name: Changed\n' >.github/workflows/ci.yml
+for path in .github/workflows/ci.yml .github/actions/setup/action.yml .github/universe.md; do
+  mkdir -p "${path%/*}"
+  printf 'changed\n' >"${path}"
+  make_patch
+  printf '%s\n' "${path}" >"${list}"
+  assert_refused "listed path ${path}" "the patch changes ${path}, which this job must not write"
+done
+
+# grep reads a pattern with a newline as two patterns, and the list has both.
+printf 'new\n' >$'typst.toml\nevil.txt'
 make_patch
-printf '.github/workflows/ci.yml\n' >"${list}"
-assert_refused "workflow file" ".github/workflows/ci.yml"
+printf '%s\n' typst.toml evil.txt >"${list}"
+assert_refused "path with a newline" "holds a newline"
 
 # Paths that git diff never writes, but that a changed patch can hold.
 for path in ../escape /tmp/escape sub/../../escape .git/config .typst-workflows/actions/x.sh \
@@ -96,14 +101,12 @@ for path in ../escape /tmp/escape sub/../../escape .git/config .typst-workflows/
   assert_refused "path ${path}" "the patch"
 done
 
-# A patch that does not match the commit changes nothing.
 printf 'version = "0.2.0"\n' >typst.toml
 make_patch
 sed -i.bak 's/0\.1\.0/0.0.9/' "${patch}"
 printf 'typst.toml\n' >"${list}"
 assert_refused "patch of another commit" "does not apply"
 
-# A missing list and an empty patch stop the step.
 rm "${list}"
 assert_refused "missing list" "files.txt"
 : >"${patch}"
@@ -134,7 +137,6 @@ assert_status 0 "${status}" "deleted directory"
 assert_eq "2" "$(git ls-files -- tests/golden | wc -l | tr -d ' ')" "deleted directory stays in the index"
 git reset --quiet --hard
 
-# Paths outside the directory.
 printf 'version = "0.2.0"\n' >typst.toml
 printf '\000\003' >tests/golden/plot.png
 make_patch --no-renames
@@ -161,20 +163,22 @@ printf 'diff --git a/%s b/%s\nnew file mode 100644\n--- /dev/null\n+++ b/%s\n@@ 
   tests/golden/../../evil tests/golden/../../evil tests/golden/../../evil >"${patch}"
 assert_refused "path that leaves the directory" "must not write"
 
-# The directory does not lift the rule on workflow files.
-directory=.github
-printf 'name: Changed\n' >.github/workflows/ci.yml
+printf 'new\n' >$'tests/golden/new\n.png'
 make_patch --no-renames
-assert_refused "workflow file in the directory" ".github/workflows/ci.yml"
+assert_refused "path with a newline in the directory" "holds a newline"
 
-# A directory must name a part of the repository.
+directory=.github
+mkdir -p .github/actions/setup
+printf 'changed\n' >.github/actions/setup/action.yml
+make_patch --no-renames
+assert_refused "path under .github in the directory" ".github/actions/setup/action.yml, which this job must not write"
+
 printf '\000\003' >tests/golden/plot.png
 make_patch --no-renames
 for directory in . ./ / /tests/golden ../golden tests/../tests/golden; do
   assert_refused "directory '${directory}'" "inside the repository"
 done
 
-# The patch needs one rule, and only one.
 directory=""
 assert_refused "no rule" "files-list or directory"
 directory=tests/golden

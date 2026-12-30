@@ -59,8 +59,6 @@ permissions:
   contents: read
 
 jobs:
-  # after-bump, the checks and tools/package.sh are code of the caller, so they
-  # run only in jobs that hold no secret: probe, checks and build.
   probe:
     name: Work out the version
     runs-on: ubuntu-latest
@@ -174,6 +172,12 @@ jobs:
       - name: Hide the workflow source from Git
         shell: bash
         run: echo '/.typst-workflows/' >>.git/info/exclude
+
+      - name: Check the name and the version
+        uses: ./.typst-workflows/actions/check-name-version # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
+        with:
+          name: ${{ needs.probe.outputs.name }}
+          version: ${{ needs.probe.outputs.version }}
 
       # The release job pushes the version as the App, so a missing App stops
       # here rather than after the checks. A dry run pushes nothing.
@@ -330,6 +334,7 @@ jobs:
         with:
           name: release-archives
           path: ${{ runner.temp }}/assets
+          overwrite: true
           retention-days: 7
 
       - name: Write the patch of the bump
@@ -354,6 +359,7 @@ jobs:
           name: release-bump
           path: ${{ runner.temp }}/bump
           if-no-files-found: error
+          overwrite: true
           retention-days: 1
 
   release:

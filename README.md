@@ -237,6 +237,10 @@ jobs:
 Each target must match at least once, or the bump fails before it writes anything.
 The `citation` preset needs `version` and `date-released` lines in `CITATION.cff` before the first release.
 
+A bump cannot change a file under `.github/`, so change such a file by hand.
+`after-bump` and `tools/package.sh` run in a job that holds no secret, but the release still trusts what they write.
+They can change any other file of the bump, except under `.git/` and `.typst-workflows/`, and the release pushes that change to the default branch.
+
 ## Publish
 
 `.github/workflows/publish.yml` finishes the release once Typst Universe has accepted it.
@@ -437,7 +441,8 @@ The workflows are built from these composite actions, which you can also use on 
 - `actions/resolve-quarto` picks the Quarto version for the docs workflow: the one requested, or the pre-release when an extension needs a Quarto newer than the latest stable release.
 - `actions/find-release` finds the release of a version, draft or published, and the id of one of its assets.
 - `actions/update-draft` moves an existing draft release to a commit, replaces its notes and replaces its two archives.
-- `actions/apply-patch` applies a patch that another job made, after a check that it changes only the listed files and no workflow file.
+- `actions/apply-patch` applies a patch that another job made, after a check that it changes only the listed files, or files under one directory, and nothing under `.github/`.
+- `actions/check-name-version` stops the release when the package name or version is not well formed.
 - `actions/fill-package-cache` compiles a package and its template entrypoint, so that `typst-package-check` finds their dependencies in the Typst cache.
 - `actions/universe-served` asks `packages.typst.org` whether it serves a package version.
 - `actions/universe-submit` checks the pull request token, then syncs the fork, pushes the package and opens or reuses the pull request on `typst/packages`.

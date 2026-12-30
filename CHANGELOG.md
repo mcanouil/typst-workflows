@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - fix: The checks and release workflows now lint a package with a pinned commit of `typst-package-check`. Before, each run built whatever the upstream `HEAD` was at that moment. (#30)
 - fix: The release workflow runs `after-bump` and `tools/package.sh` in jobs that hold no secret, and a separate job checks the bump and pushes it. A bump that changes a file under `.github/workflows/` now stops the run before the push. (#31)
 - fix: The release, publish and dependency update workflows ask for an App token with only the permissions they use, and no checkout stores it. (#31)
+- fix: The snapshot refresh workflow runs `command` in a job that holds no secret, and a separate job checks that the change stays under `goldens` and lands it. The calling job only needs `contents: read`. (#32)
 
 ## 2.9.1 (2026-11-24)
 

@@ -43,31 +43,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  refresh:
-    name: Regenerate and land the goldens
+  # command is code of the caller, so it runs in a job that holds no secret.
+  regenerate:
+    name: Regenerate the goldens
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
-      pull-requests: write
-
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
     steps:
-      # The checkout keeps the App token, so a direct push acts as the App and
-      # its bypass of the branch rules applies.
-      - name: Get the App token
-        id: token
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
-        with:
-          app-id: ${{ vars.APP_ID }}
-          app-key: ${{ secrets.APP_KEY }}
-          require-app: true
-
       - name: Checkout repository
-        # zizmor: ignore[artipacked] a direct push of the land step acts as the App through the credentials of this checkout.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          token: ${{ steps.token.outputs.token }}
+          persist-credentials: false
 
       - name: Checkout the workflow source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -110,21 +97,100 @@ jobs:
           COMMAND: ${{ inputs.command }}
         run: |
           set -euo pipefail
-          if [[ -z "${GOLDENS}" || "${GOLDENS}" == /* || "/${GOLDENS}/" == */../* ]]; then
+          case "/${GOLDENS%/}/" in
+          //* | /./ | */../*)
             echo "::error::goldens is '${GOLDENS}'. Give a directory inside the repository, such as tests/visual/golden."
             exit 1
-          fi
+            ;;
+          esac
           if [[ "${FORCE}" == "true" ]]; then
             rm -rf -- "${GOLDENS}"
           fi
           bash -euo pipefail -c "${COMMAND}"
+
+      - name: Write the patch of the goldens
+        id: patch
+        shell: bash
+        env:
+          GOLDENS: ${{ inputs.goldens }}
+        run: |
+          set -euo pipefail
+          patch="${RUNNER_TEMP}/goldens.patch"
+          git add -A -- "${GOLDENS}"
+          git diff --cached --binary --no-renames HEAD -- "${GOLDENS}" >"${patch}"
+          if [[ -s "${patch}" ]]; then
+            echo "changed=true" >>"${GITHUB_OUTPUT}"
+          else
+            echo "changed=false" >>"${GITHUB_OUTPUT}"
+            echo "No change in ${GOLDENS}: nothing to land."
+          fi
+
+      - name: Upload the patch
+        if: ${{ steps.patch.outputs.changed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: snapshot-goldens
+          path: ${{ runner.temp }}/goldens.patch
+          if-no-files-found: error
+          retention-days: 1
+
+  land:
+    name: Land the goldens
+    needs: regenerate
+    if: ${{ needs.regenerate.outputs.changed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
+      - name: Download the patch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: snapshot-goldens
+          path: ${{ runner.temp }}/goldens
+
+      - name: Apply the patch
+        id: goldens
+        uses: ./.typst-workflows/actions/apply-patch # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
+        with:
+          patch: ${{ runner.temp }}/goldens/goldens.patch
+          directory: ${{ inputs.goldens }}
+
+      # A direct push acts as the App, so that its bypass of the branch rules applies.
+      - name: Get the token
+        id: token
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
+        with:
+          app-id: ${{ vars.APP_ID }}
+          app-key: ${{ secrets.APP_KEY }}
+          require-app: true
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Land the goldens
         # Sibling reference on its moving major tag, which callers rely on.
         uses: mcanouil/release-actions/land@v1 # zizmor: ignore[unpinned-uses]
         with:
           mode: ${{ inputs.direct && 'push' || 'pull-request' }}
-          files: ${{ inputs.goldens }}
+          files: ${{ steps.goldens.outputs.files }}
           message: "chore(tests): refresh visual snapshots"
           branch: ci/snapshot-refresh
           merge-method: ${{ inputs.merge-method }}

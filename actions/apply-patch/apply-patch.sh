@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Applies a patch that another job made to the files of the checkout, after a
-# check of each path. Reads PATCH (the patch file) and FILES_LIST (a file with
-# the allowed paths, one per line) from the environment. Nothing is staged at
-# the end.
+# check of each path. Reads PATCH (the patch file) from the environment, and
+# the allowed paths as FILES_LIST (a file with one path per line) or DIRECTORY.
+# Nothing is staged at the end.
 set -euo pipefail
 
 die() {
@@ -15,10 +15,22 @@ die() {
 }
 
 patch="${PATCH:?PATCH is not set.}"
-files_list="${FILES_LIST:?FILES_LIST is not set.}"
+files_list="${FILES_LIST:-}"
+directory="${DIRECTORY:-}"
 
 [[ -s "${patch}" ]] || die "the patch ${patch} is missing or empty."
-[[ -f "${files_list}" ]] || die "the list of files ${files_list} does not exist."
+if [[ -z "${files_list}${directory}" || (-n "${files_list}" && -n "${directory}") ]]; then
+  die "give files-list or directory, and not both."
+fi
+if [[ -n "${directory}" ]]; then
+  prefix="${directory#./}"
+  prefix="${prefix%/}/"
+  case "/${prefix}" in
+  //* | */./* | */../*) die "directory is '${directory}'. Give a directory inside the repository." ;;
+  esac
+else
+  [[ -f "${files_list}" ]] || die "the list of files ${files_list} does not exist."
+fi
 
 entries="$(mktemp)"
 trap 'rm -f "${entries}"' EXIT
@@ -33,8 +45,13 @@ while IFS= read -r -d '' entry; do
     die "the patch changes ${path}, which this job must not write."
     ;;
   esac
-  grep -qxF -- "${path}" "${files_list}" ||
-    die "the patch changes ${path}, which is not in the list of changed files."
+  if [[ -n "${directory}" ]]; then
+    [[ "${path}" == "${prefix}"* ]] ||
+      die "the patch changes ${path}, which is not under ${prefix}."
+  else
+    grep -qxF -- "${path}" "${files_list}" ||
+      die "the patch changes ${path}, which is not in the list of changed files."
+  fi
 done <"${entries}"
 
 # --index refuses a file that is not as the commit has it. The reset keeps a

@@ -7,17 +7,20 @@ script="${ROOT}/actions/apply-patch/apply-patch.sh"
 repo="${SCRATCH}/repo"
 list="${SCRATCH}/files.txt"
 patch="${SCRATCH}/change.patch"
+directory=""
 
 git init --quiet --initial-branch=main "${repo}"
 cd "${repo}"
 git config user.name Test
 git config user.email test@example.com
 git config commit.gpgsign false
-mkdir -p .github/workflows
+mkdir -p .github/workflows tests/golden
 printf 'version = "0.1.0"\n' >typst.toml
 printf 'one\ntwo\nthree\nfour\n' >old.txt
 printf '\000\001\002' >logo.png
 printf 'name: CI\n' >.github/workflows/ci.yml
+printf '\000\001' >tests/golden/plot.png
+printf '\000\002' >tests/golden/orphan.png
 git add -A
 git commit --quiet --message base
 
@@ -30,7 +33,7 @@ make_patch() {
 
 run_script() {
   status=0
-  PATCH="${patch}" FILES_LIST="${list}" "${script}" 2>"${SCRATCH}/err" || status=$?
+  PATCH="${patch}" FILES_LIST="${list}" DIRECTORY="${directory}" "${script}" 2>"${SCRATCH}/err" || status=$?
 }
 
 assert_refused() {
@@ -105,3 +108,76 @@ rm "${list}"
 assert_refused "missing list" "files.txt"
 : >"${patch}"
 assert_refused "empty patch" "missing or empty"
+
+# A directory in place of the list: a changed, a new and a deleted golden.
+list=""
+for directory in tests/golden tests/golden/ ./tests/golden; do
+  printf '\000\003' >tests/golden/plot.png
+  mkdir -p 'tests/golden/new dir'
+  printf '\000\004' >'tests/golden/new dir/new.png'
+  rm tests/golden/orphan.png
+  make_patch --no-renames
+  run_script
+  assert_status 0 "${status}" "directory ${directory}"
+  assert_eq "" "$(git diff --cached --name-only)" "directory ${directory}: nothing is staged"
+  git add -A -- "${directory}"
+  assert_eq "$(cat "${patch}")" "$(git diff --cached --binary --no-renames HEAD)" "directory ${directory}: landed change"
+  git reset --quiet --hard
+done
+
+# Every golden is deleted, so the directory is gone, but land still finds it in the index.
+directory=tests/golden
+rm -r tests/golden
+make_patch --no-renames
+run_script
+assert_status 0 "${status}" "deleted directory"
+assert_eq "2" "$(git ls-files -- tests/golden | wc -l | tr -d ' ')" "deleted directory stays in the index"
+git reset --quiet --hard
+
+# Paths outside the directory.
+printf 'version = "0.2.0"\n' >typst.toml
+printf '\000\003' >tests/golden/plot.png
+make_patch --no-renames
+assert_refused "file outside the directory" "typst.toml"
+
+mkdir tests/golden-other
+printf 'new\n' >tests/golden-other/new.txt
+make_patch --no-renames
+assert_refused "directory with the same prefix" "tests/golden-other/new.txt"
+
+printf 'new\n' >tests/golden.txt
+make_patch --no-renames
+directory='tests/golde?'
+assert_refused "directory that is a pattern" "tests/golden.txt"
+directory='tests/*'
+assert_refused "directory that is a wildcard" "tests/golden.txt"
+
+directory=tests/golden
+git mv old.txt tests/golden/moved.txt
+make_patch --find-renames
+assert_refused "rename into the directory" "old.txt"
+
+printf 'diff --git a/%s b/%s\nnew file mode 100644\n--- /dev/null\n+++ b/%s\n@@ -0,0 +1 @@\n+evil\n' \
+  tests/golden/../../evil tests/golden/../../evil tests/golden/../../evil >"${patch}"
+assert_refused "path that leaves the directory" "must not write"
+
+# The directory does not lift the rule on workflow files.
+directory=.github
+printf 'name: Changed\n' >.github/workflows/ci.yml
+make_patch --no-renames
+assert_refused "workflow file in the directory" ".github/workflows/ci.yml"
+
+# A directory must name a part of the repository.
+printf '\000\003' >tests/golden/plot.png
+make_patch --no-renames
+for directory in . ./ / /tests/golden ../golden tests/../tests/golden; do
+  assert_refused "directory '${directory}'" "inside the repository"
+done
+
+# The patch needs one rule, and only one.
+directory=""
+assert_refused "no rule" "files-list or directory"
+directory=tests/golden
+list="${SCRATCH}/files.txt"
+printf 'tests/golden/plot.png\n' >"${list}"
+assert_refused "two rules" "files-list or directory"

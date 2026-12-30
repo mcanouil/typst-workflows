@@ -26,6 +26,9 @@ on:
       main-as-latest:
         type: boolean
         default: false
+      full-history:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,7 +68,8 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.ref }}
-          fetch-depth: 0
+          fetch-depth: 1
+          fetch-tags: true
 
       - name: Checkout the workflow source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -103,8 +107,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
-          fetch-depth: 0
+          # The release site renders wholly from the tag: pages, site
+          # configuration and Typst sources move together.
+          ref: ${{ matrix.ref || inputs.ref }}
+          # The values are strings because the number 0 is false in an expression.
+          fetch-depth: ${{ inputs.full-history && '0' || '1' }}
 
       - name: Checkout the workflow source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -120,29 +127,12 @@ jobs:
         shell: bash
         run: echo '/.typst-workflows/' >>.git/info/exclude
 
-      # The release site renders wholly from the tag: pages, site configuration
-      # and Typst sources move together.
-      - name: Check out the release ref
-        if: ${{ matrix.ref != '' }}
-        shell: bash
-        env:
-          REF: ${{ matrix.ref }}
-        run: |
-          set -euo pipefail
-          git checkout --force "${REF}"
-          head="$(git rev-parse HEAD)"
-          want="$(git rev-parse "${REF}^{commit}")"
-          [[ "${head}" == "${want}" ]] || {
-            echo "::error::working tree is at ${head}, expected ${want}"
-            exit 1
-          }
-
       - name: Resolve the rendered commit
         id: rendered
         shell: bash
         run: echo "sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
 
-      # Read after the ref switch, so each site compiles with its own pin.
+      # Reads the checked-out ref, so each site compiles with its own pin.
       - name: Set up Typst
         id: typst
         uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.

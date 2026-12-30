@@ -12,7 +12,7 @@ value() {
 printf 'website:\n  site-url: https://m.canouil.dev/pkg\n' >"${SCRATCH}/plain.yml"
 out="$("${script}" "${SCRATCH}/plain.yml" "1.2.0")"
 assert_eq '["release","dev"]' "$(value matrix "${out}" | jq -c '[.include[].profile]')" "tagged profiles"
-assert_eq '["1.2.0",""]' "$(value matrix "${out}" | jq -c '[.include[].ref]')" "tagged refs"
+assert_eq '["refs/tags/1.2.0",""]' "$(value matrix "${out}" | jq -c '[.include[].ref]')" "tagged refs"
 assert_eq '["","docs/_site/dev"]' "$(value matrix "${out}" | jq -c '[.include[].assets_dir]')" "tagged assets"
 assert_eq '["https://m.canouil.dev/pkg/","https://m.canouil.dev/pkg/dev/"]' "$(value versions "${out}" | jq -c '[.[].url]')" "tagged urls"
 assert_eq 'true' "$(value versions "${out}" | jq -c '.[0].latest')" "latest flag"

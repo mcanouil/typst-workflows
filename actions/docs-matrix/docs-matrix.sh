@@ -40,7 +40,8 @@ fi
 site_url="${site_url%/}"
 
 if [[ -n "${tag}" ]]; then
-  release_ref="${tag}"
+  # The full ref name stops a checkout from taking a branch with the same name.
+  release_ref="refs/tags/${tag}"
   [[ "${main_as_latest}" == "true" ]] && release_ref=""
   matrix="$(jq -nc --arg tag "${tag}" --arg ref "${release_ref}" '{include: [
     {profile: "release", ref: $ref, version: $tag, assets_dir: ""},

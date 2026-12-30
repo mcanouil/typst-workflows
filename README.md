@@ -432,7 +432,7 @@ The workflows are built from these composite actions, which you can also use on 
 - `actions/setup-typst` reads `compiler` from `typst.toml` and installs that Typst.
 - `actions/run-logged` runs a command and writes its status, and the end of its output on failure, to the step summary.
 - `actions/lint-shell` installs shfmt and runs shellcheck and shfmt.
-- `actions/setup-package-check` installs `typst-package-check`, cached by the upstream revision.
+- `actions/setup-package-check` installs `typst-package-check` at a pinned commit, cached by that commit.
 - `actions/docs-matrix` builds the docs render matrix and the `versions.json` list from the latest tag and `site-url`.
 - `actions/resolve-quarto` picks the Quarto version for the docs workflow: the one requested, or the pre-release when an extension needs a Quarto newer than the latest stable release.
 - `actions/find-release` finds the release of a version, draft or published, and the id of one of its assets.

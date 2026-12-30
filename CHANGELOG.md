@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 - fix: The workflows run the internal actions and checks of the commit that the caller pins. Before, a caller that pinned a fixed version, a branch or a commit still ran those of the `v2` tag. (#29)
+- fix: The checks and release workflows now lint a package with a pinned commit of `typst-package-check`. Before, each run built whatever the upstream `HEAD` was at that moment. (#30)
 
 ## 2.9.1 (2026-11-24)
 

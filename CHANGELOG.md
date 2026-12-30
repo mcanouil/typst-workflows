@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## 2.10.0 (2026-12-30)
+
 - feat: The release, publish, snapshot refresh and dependency update workflows declare the secrets they read, so a caller can pass them by name. `secrets: inherit` keeps working. (#31)
 - fix: The workflows run the internal actions and checks of the commit that the caller pins. Before, a caller that pinned a fixed version, a branch or a commit still ran those of the `v2` tag. (#29)
 - fix: The checks and release workflows now lint a package with a pinned commit of `typst-package-check`. Before, each run built whatever the upstream `HEAD` was at that moment. (#30)

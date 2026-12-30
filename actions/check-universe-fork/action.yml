@@ -1,0 +1,18 @@
+name: Check the Typst Universe fork
+description: Stop when the name of the fork is not one repository name, because an App token with an owner and no repository reaches every repository of the installation.
+
+inputs:
+  fork:
+    description: "The name of the fork of typst/packages, without its owner."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check the name of the fork
+      shell: bash
+      env:
+        FORK: ${{ inputs.fork }}
+      run: |
+        set -euo pipefail
+        "${GITHUB_ACTION_PATH}/check-universe-fork.sh"

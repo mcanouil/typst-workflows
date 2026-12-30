@@ -100,9 +100,23 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 
 # --- The payload: the archive, with one root directory, <name>-<version>.
-tar -xzf "${archive}" -C "${tmp}"
-payload="${tmp}/${name}-${version}"
-[[ -d "${payload}" ]] || die "${archive} has no ${name}-${version}/ root directory. Build it with tools/package.sh archive."
+# A build that runs code of the package made the archive, so a member can be a
+# link to a file of the runner, or a Git folder whose configuration runs a
+# command. tar prints a newline or a backslash in a name after a backslash.
+root="${name}-${version}"
+types="$(tar -tvzPf "${archive}" | cut -c 1 | sort -u | tr -d '\n')" || die "could not read ${archive}."
+[[ "${types}" =~ ^[-d]+$ ]] || die "${archive} holds a link or a special file, or no file. Build it with regular files and folders only."
+members="$(tar -tzPf "${archive}")" || die "could not read ${archive}."
+while IFS= read -r member; do
+  case "/${member,,}/" in
+  *\\* | */../* | */.git/*) die "${archive} holds the path ${member}. Build it without Git folders, '..' parts, backslashes and newlines in its paths." ;;
+  esac
+  [[ "${member}" == "${root}" || "${member}" == "${root}/"* ]] || die "${archive} holds ${member}, which is outside its ${root}/ root directory. Build it with tools/package.sh archive."
+done <<<"${members}"
+mkdir "${tmp}/payload"
+tar -xzf "${archive}" -C "${tmp}/payload"
+payload="${tmp}/payload/${root}"
+[[ -d "${payload}" && ! -L "${payload}" ]] || die "${archive} has no ${name}-${version}/ root directory. Build it with tools/package.sh archive."
 manifest_field() {
   awk -F'"' -v key="$1" '$0 ~ "^" key "[[:space:]]*=" { print $2; exit }' "${payload}/typst.toml"
 }
@@ -121,9 +135,7 @@ upstream_url="${UPSTREAM_URL:-https://github.com/typst/packages.git}"
 fork_url="${FORK_URL:-https://github.com/${fork}.git}"
 package_dir="packages/preview/${name}"
 
-# push_fork [option]: pushes the branch to the fork. The token goes through the
-# environment of this subshell, so that no file or process list holds it. The
-# key names the fork, so Git sends the token to no other repository.
+# push_fork [option]: pushes the branch to the fork.
 push_fork() (
   if [[ -n "${FORK_TOKEN:-}" ]]; then
     count="${GIT_CONFIG_COUNT:-0}"

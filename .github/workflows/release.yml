@@ -516,8 +516,6 @@ jobs:
             fi
           } >>"${GITHUB_STEP_SUMMARY}"
 
-  # The lint compiles the package and runs a binary from a cache, so it stays in
-  # a job that holds no secret.
   verify:
     name: Lint the archive
     needs: [plan, release]
@@ -554,7 +552,6 @@ jobs:
           name: release-archives
           path: ${{ runner.temp }}/assets
 
-      # Before the lint, so that nothing the lint runs can change the archive first.
       - name: Hash the archive
         id: hash
         shell: bash
@@ -620,6 +617,11 @@ jobs:
         shell: bash
         run: echo '/.typst-workflows/' >>.git/info/exclude
 
+      - name: Check the name of the fork
+        uses: ./.typst-workflows/actions/check-universe-fork # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
+        with:
+          fork: ${{ inputs.universe-fork }}
+
       # The draft of this repository holds the archive, and only a token that can
       # write sees a draft.
       - name: Get the token
@@ -658,8 +660,6 @@ jobs:
           asset: ${{ needs.plan.outputs.name }}-${{ needs.plan.outputs.version }}.tar.gz
           token: ${{ steps.token.outputs.token }}
 
-      # The submitted bytes are the bytes of the draft release. A dry run has no
-      # draft, so it takes the artefact.
       - name: Download the archive of the draft release
         if: ${{ !inputs.dry-run }}
         shell: bash

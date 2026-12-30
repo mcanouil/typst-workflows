@@ -98,6 +98,63 @@ err="$(submit --name demo --version 0.3.0 --archive "${SCRATCH}/demo-0.3.0.tar.g
 assert_status 1 "${status}" "manifest mismatch"
 assert_contains "${err}" "names demo:0.3.1, not demo:0.3.0" "manifest mismatch message"
 
+# assert_refused <label> <message> <member>...: submits an archive that holds
+# the members of the build folder, and expects a refusal.
+assert_refused() {
+  local label="$1" message="$2" status=0 err
+  shift 2
+  tar -czPf "${SCRATCH}/bad.tar.gz" -C "${SCRATCH}/build" "$@"
+  err="$(submit --name demo --version 0.4.0 --archive "${SCRATCH}/bad.tar.gz" \
+    --description "${SCRATCH}/update.md" 2>&1 >/dev/null)" || status=$?
+  assert_status 1 "${status}" "${label}"
+  assert_contains "${err}" "${message}" "${label} message"
+}
+
+make_archive demo 0.4.0
+package_root="${SCRATCH}/build/demo-0.4.0"
+printf 'untouched\n' >"${SCRATCH}/victim"
+
+ln -s "${SCRATCH}/victim" "${SCRATCH}/build/body.md"
+assert_refused "symlink named after a file of the script" "holds a link or a special file" demo-0.4.0 body.md
+assert_eq "untouched" "$(<"${SCRATCH}/victim")" "target of the symlink"
+
+ln -s "${SCRATCH}/victim" "${package_root}/link.typ"
+assert_refused "symlink in the package" "holds a link or a special file" demo-0.4.0
+rm "${package_root}/link.typ"
+
+ln "${package_root}/lib.typ" "${package_root}/hard.typ"
+assert_refused "hard link in the package" "holds a link or a special file" demo-0.4.0
+rm "${package_root}/hard.typ"
+
+mv "${package_root}" "${SCRATCH}/build/real"
+ln -s real "${package_root}"
+assert_refused "symlink as the root" "holds a link or a special file" real demo-0.4.0
+rm "${package_root}"
+mv "${SCRATCH}/build/real" "${package_root}"
+
+printf 'stray\n' >"${SCRATCH}/build/stray.txt"
+assert_refused "member outside the root" "stray.txt" demo-0.4.0 stray.txt
+assert_refused "parent folder in a path" "demo-0.4.0/../stray.txt" demo-0.4.0 demo-0.4.0/../stray.txt
+assert_refused "absolute path" "${SCRATCH}/victim" demo-0.4.0 "${SCRATCH}/victim"
+
+printf 'x\n' >"${package_root}/two"$'\n'"lines"
+assert_refused "newline in a name" 'two\nlines' demo-0.4.0
+rm "${package_root}/two"$'\n'"lines"
+
+for folder in .git src/.git src/.GIT; do
+  mkdir -p "${package_root}/${folder}"
+  printf 'x\n' >"${package_root}/${folder}/config"
+  assert_refused "nested ${folder}" "demo-0.4.0/${folder}" demo-0.4.0
+  rm -r "${package_root:?}/${folder%%/*}"
+done
+
+# A name that only starts with .git is not a Git folder.
+printf 'x\n' >"${package_root}/.gitignore"
+tar -czf "${SCRATCH}/demo-0.4.0.tar.gz" -C "${SCRATCH}/build" demo-0.4.0
+out="$(submit --name demo --version 0.4.0 --archive "${SCRATCH}/demo-0.4.0.tar.gz" \
+  --description "${SCRATCH}/update.md" 2>/dev/null)"
+assert_eq "branch=demo-0.4.0" "${out}" "package with a .gitignore"
+
 # --pr reuses the head branch of an open pull request from the fork owner.
 mkdir -p "${SCRATCH}/bin"
 cat >"${SCRATCH}/bin/gh" <<'EOF'
@@ -115,8 +172,6 @@ err="$(STUB_STATE=CLOSED PATH="${SCRATCH}/bin:${PATH}" submit --name demo --vers
 assert_status 1 "${status}" "closed pull request"
 assert_contains "${err}" "typst/packages#42 is CLOSED" "closed pull request message"
 
-# With a fork token, only the environment of `git push` holds the token. The Git
-# stub records each call, and in place of a push it records what Git would send.
 export GIT_LOG="${SCRATCH}/git.log"
 REAL_GIT="$(command -v git)"
 export REAL_GIT

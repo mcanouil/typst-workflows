@@ -18,6 +18,8 @@ All notable changes to this project will be documented in this file.
 - fix: The downloads from `quarto.org` and `packages.typst.org` now time out and retry, so a stalled server cannot hold a job. (#34)
 - fix: The release workflow lints the archive in a new `verify` job that holds no secret, and submits it to Typst Universe only when its SHA-256 matches the linted one. The approval of the `typst-universe` environment now comes after the lint. (#36)
 - fix: The Typst Universe submission uses one App token for the package repository and one for the fork, and keeps the fork token out of the remote URL. (#36)
+- fix: The Typst Universe submission refuses an archive that holds a link, a `.git` folder, or a path outside `<name>-<version>/`. (#36)
+- fix: The release workflow stops when `universe-fork` is not the name of one repository. An empty value would give an App token for every repository of the installation. (#36)
 - perf: The docs workflow now clones only the commit that each site renders. A docs script or `tools/package.sh` that reads the history needs the new `full-history: true` input. (#35)
 
 ## 2.9.1 (2026-11-24)

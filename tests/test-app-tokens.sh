@@ -3,26 +3,36 @@ set -euo pipefail
 # shellcheck disable=SC1091 # tests/lib.sh is linted as a file of its own.
 source "${ROOT}/tests/lib.sh"
 
-# An App token without a permission input holds every permission of the
-# installation, and one with an owner but no repositories reaches every
-# repository of that owner. Both pass actionlint, and zizmor sees neither,
-# because it does not know the token action of release-actions.
+# zizmor does not know the token action of release-actions.
 faults() {
-  yq -N '
-    .jobs[].steps[]
-    | select(.uses // "" | test("^(mcanouil/release-actions/token|actions/create-github-app-token)@"))
-    | .with = (.with // {})
-    | select(
-        ([.with | to_entries | .[] | select((.key | test("^permission-")) and (.value // "") != "")] | length == 0)
-        or ((.with.owner // "") != "" and (.with.repositories // "") == "")
-      )
-    | filename + ": " + .name
-  ' "$@"
+  local file
+  for file in "$@"; do
+    yq -o json "${file}" | jq -r --arg file "${file##*/}" '
+      def narrow:
+        [to_entries[] | select(
+          (.key | IN("permission-contents", "permission-pull-requests", "permission-workflows"))
+          and (.value | IN("read", "write"))
+        )] | length > 0;
+      .jobs[] | (.steps // []) as $steps | range($steps | length) as $i | $steps[$i]
+      | select(.uses // "" | test("^(mcanouil/release-actions/token|actions/create-github-app-token)@"))
+      | (.with // {}) as $with
+      | ($with.repositories // "") as $repositories
+      | any($steps[:$i][];
+          (.uses // "" | startswith("./.typst-workflows/actions/check-universe-fork"))
+          and .if == null and .["continue-on-error"] == null
+          and .with.fork == $repositories) as $checked
+      | select(
+          ($with | narrow | not)
+          or ($with | has("owner")) and ($repositories == "" or ($checked | not))
+        )
+      | "\($file): \(.name)"
+    '
+  done
 }
 
 cat >"${SCRATCH}/workflow.yml" <<'EOS'
 jobs:
-  one:
+  faults:
     steps:
       - name: No input
         uses: mcanouil/release-actions/token@v1
@@ -34,25 +44,70 @@ jobs:
         uses: actions/create-github-app-token@v3
         with:
           permission-contents: ""
+      - name: Misspelt permission
+        uses: mcanouil/release-actions/token@v1
+        with:
+          permission-content: write
+      - name: Permission from an expression
+        uses: mcanouil/release-actions/token@v1
+        with:
+          permission-contents: ${{ inputs.level }}
       - name: Every repository
         uses: mcanouil/release-actions/token@v1
         with:
           owner: o
           permission-contents: write
-      - name: Good
+      - name: Unchecked repository
         uses: mcanouil/release-actions/token@v1
         with:
           owner: o
-          repositories: r
+          repositories: ${{ inputs.fork }}
           permission-contents: write
+      - uses: ./.typst-workflows/actions/check-universe-fork
+        with:
+          fork: ${{ inputs.fork }}
+      - name: Another repository than the checked one
+        uses: mcanouil/release-actions/token@v1
+        with:
+          owner: o
+          repositories: ${{ inputs.other }}
+          permission-contents: write
+  skipped-check:
+    steps:
+      - uses: ./.typst-workflows/actions/check-universe-fork
+        if: ${{ inputs.check }}
+        with:
+          fork: ${{ inputs.fork }}
+      - name: Check that can be skipped
+        uses: mcanouil/release-actions/token@v1
+        with:
+          owner: o
+          repositories: ${{ inputs.fork }}
+          permission-contents: write
+  good:
+    steps:
+      - name: This repository
+        uses: mcanouil/release-actions/token@v1
+        with:
+          permission-contents: read
+      - uses: ./.typst-workflows/actions/check-universe-fork
+        with:
+          fork: ${{ inputs.fork }}
+      - name: Checked repository
+        uses: mcanouil/release-actions/token@v1
+        with:
+          owner: o
+          repositories: ${{ inputs.fork }}
+          permission-workflows: write
       - name: Another action
         uses: mcanouil/release-actions/land@v1
   reusable:
     uses: ./.github/workflows/checks.yml
 EOS
 expected=""
-for step in "No input" "No permission" "Empty permission" "Every repository"; do
-  expected+="${SCRATCH}/workflow.yml: ${step}"$'\n'
+for step in "No input" "No permission" "Empty permission" "Misspelt permission" "Permission from an expression" \
+  "Every repository" "Unchecked repository" "Another repository than the checked one" "Check that can be skipped"; do
+  expected+="workflow.yml: ${step}"$'\n'
 done
 assert_eq "${expected%$'\n'}" "$(faults "${SCRATCH}/workflow.yml")" "faults of the sample workflow"
 

@@ -23,14 +23,14 @@ for name in gribouille a 3d-plots; do
 done
 
 assert_refused "" 0.1.0 "name is ''"
-for name in Gribouille -plots my_plots 'my plots' ../plots plots/x 'plots;id' 'plots.tar'; do
+for name in -plots my_plots 'my plots' ../plots plots/x 'plots;id' 'plots.tar'; do
   assert_refused "${name}" 0.1.0 "name is "
 done
 assert_refused Gribouille 0.1.0 "name is Gribouille"
 assert_refused $'plots\nstate=none' 0.1.0 "name is $'plots\\nstate=none'"
 
 assert_refused plots "" "version is ''"
-for version in 1 1.2 1.2.3.4 v1.2.3 01.2.3 1.2.x ../1.2.3 '1.2.3 ' '1.2.3;id'; do
+for version in 1 1.2.3.4 v1.2.3 01.2.3 1.2.x ../1.2.3 '1.2.3 ' '1.2.3;id'; do
   assert_refused plots "${version}" "version is "
 done
 assert_refused plots 1.2 "version is 1.2"

@@ -16,7 +16,7 @@ A package that calls these workflows provides the files below.
 | `CITATION.cff` | A `version` line and a `date-released` line, which the release writes through the `citation` preset. |
 | `tools/check.sh` | The full local suite. It exits 0 when every check passes and 1 otherwise. It accepts extra arguments. |
 | `tools/dry-release.sh` | Stages the package, installs it as `@preview/<name>:<version>`, compiles against that copy, and lints the payload with `typst-package-check`. It honours `XDG_DATA_HOME` and `STAGE_ROOT`. |
-| `tools/package.sh` | `archive <out>` writes `<name>-<version>.tar.gz` and `<name>-<version>.zip`, each with a single `<name>-<version>/` root. The release submits the `.tar.gz`, which may hold only regular files and folders under that root: no link, no `.git` folder, no `..` part, and no backslash or newline in a path. |
+| `tools/package.sh` | `archive <out>` writes `<name>-<version>.tar.gz` and `<name>-<version>.zip`, each with a single `<name>-<version>/` root. The release submits the `.tar.gz`, which may hold only regular files and folders under that root, with no `.git` folder and no backslash or newline in a path. |
 | `CHANGELOG.md` | A `## Unreleased` heading, which the bump turns into `## X.Y.Z (YYYY-MM-DD)`. The release notes are the lines under that heading. |
 | `.github/universe.md` | The paragraph that describes the package in the Typst Universe pull request. A package that isn't on Typst Universe yet also needs a line that starts with `Name:` and explains the name. |
 | `.editorconfig` | The indentation that shfmt reads. Keep it out of the published package with the `exclude` list in `typst.toml`. |
@@ -165,7 +165,7 @@ It runs the jobs below, in this order:
 | `probe` | None. | Refuses a real release from a branch other than the default branch, and works out the version. It tries the bump with `after-bump`, so an empty `## Unreleased` fails in seconds. |
 | `plan` | `APP_KEY`. | Checks the package name and version. Refuses a version that has a tag and no published release, and, unless `bump` is `none`, a version that already has a release. |
 | `checks` | None. | Runs `checks.yml` on the dispatched commit. |
-| `build` | None. | Bumps the version with [release-actions](https://github.com/mcanouil/release-actions) `bump`, through the `typst` and `citation` presets, and runs `after-bump`. The presets write `version` in `typst.toml` and `version` and `date-released` in `CITATION.cff`, and `bump` also writes each file of `targets`. The job then builds the archives and hands them over, with a patch of the bump. |
+| `build` | None. | Bumps the version with [release-actions](https://github.com/mcanouil/release-actions) `bump`, through the `typst` and `citation` presets and your `targets`, and runs `after-bump`. It then builds the archives and hands them over, with a patch of the bump. |
 | `release` | `APP_KEY`. | Applies the patch after a check of its paths, and pushes the commit `ci: release X [skip ci]` to the default branch with the GitHub App, through the release-actions `land` action. It keeps the archives in a draft GitHub Release. |
 | `verify` | None. | Compiles the package and its template entrypoint, which fills the Typst package cache, then lints the archive and records its SHA-256. |
 | `universe` | `APP_KEY` and `UNIVERSE_TOKEN`. | Waits for your approval on the `typst-universe` environment. It submits the archive only if its SHA-256 matches the linted one. |
@@ -206,7 +206,7 @@ A dry run can start from any branch, while a real release refuses anything but t
 | `targets` | string | `""` | YAML list of [release-actions `bump` targets](https://github.com/mcanouil/release-actions#bump) for the files other than `typst.toml` and `CITATION.cff`, which the `typst` and `citation` presets write. A target that repeats a preset target fails the bump. |
 | `after-bump` | string | `""` | A command run after the bump and before the commit, such as `tools/version-check.sh`. The `probe` job also runs it on its trial bump, so a broken command fails before the checks. A failure stops the run before anything is pushed. The bump commit includes the files it changes or creates, except files that `.gitignore` matches. |
 | `needs-lua`, `needs-quarto`, `needs-imagemagick`, `check-args`, `failure-artifacts`, `shellcheck-paths`, `shfmt-paths` | | as in `checks.yml` | Passed on to the checks. `needs-lua` also installs Lua 5.4 for `after-bump` and `tools/package.sh`. |
-| `universe-fork` | string | `typst-universe-packages` | The name of the fork of `typst/packages`, under the same owner and without it. |
+| `universe-fork` | string | `typst-universe-packages` | The repository name of your fork of `typst/packages`, without the owner. The fork has the same owner as the package. |
 
 Here's a minimal caller:
 
@@ -247,8 +247,7 @@ jobs:
 Each target must match at least once, or the bump fails before it writes anything.
 The `citation` preset needs `version` and `date-released` lines in `CITATION.cff` before the first release.
 
-A bump cannot change a file under `.github/`.
-If a target or `after-bump` changes such a file, the run stops before the push, so make that change by hand.
+If a target or `after-bump` changes a file under `.github/`, the run stops before the push, so make that change by hand.
 `after-bump` and `tools/package.sh` run in jobs that hold no secret, but the release still trusts what they write.
 They can change any other file of the bump, except under `.git/` and `.typst-workflows/`, and the release pushes that change to the default branch.
 
@@ -301,8 +300,7 @@ It runs two jobs:
 - `land` checks that the patch changes only files under `goldens` and nothing under `.github/`. It then opens or updates a pull request on `ci/snapshot-refresh`, or pushes to the dispatched branch when `direct` is true.
 
 A run that changes no golden ends green, and `land` is skipped.
-The `land` job needs the App, because a direct push must bypass the branch rules.
-Without the App, the run stops in `land`, after the goldens are regenerated.
+Only `land` needs the App, because a direct push must bypass the branch rules, so a run without it fails after the goldens are regenerated.
 The calling job only needs `contents: read`.
 
 | Input | Type | Default | Description |

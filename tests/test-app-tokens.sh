@@ -10,9 +10,14 @@ faults() {
     yq -o json "${file}" | jq -r --arg file "${file##*/}" '
       def narrow:
         [to_entries[] | select(
-          (.key | IN("permission-contents", "permission-pull-requests", "permission-workflows"))
+          (.key | IN("permission-contents", "permission-pull-requests"))
           and (.value | IN("read", "write"))
         )] | length > 0;
+      # GitHub refuses a token that asks for a permission the installed App
+      # lacks, such as workflows.
+      def granted:
+        [keys[] | select(startswith("permission-"))
+          | select(IN("permission-contents", "permission-pull-requests") | not)] | length == 0;
       .jobs[] | (.steps // []) as $steps | range($steps | length) as $i | $steps[$i]
       | select(.uses // "" | test("^(mcanouil/release-actions/token|actions/create-github-app-token)@"))
       | (.with // {}) as $with
@@ -23,6 +28,7 @@ faults() {
           and .with.fork == $repositories) as $checked
       | select(
           ($with | narrow | not)
+          or ($with | granted | not)
           or ($with | has("owner")) and ($repositories == "" or ($checked | not))
         )
       | "\($file): \(.name)"
@@ -52,6 +58,11 @@ jobs:
         uses: mcanouil/release-actions/token@v1
         with:
           permission-contents: ${{ inputs.level }}
+      - name: Permission that the App does not have
+        uses: mcanouil/release-actions/token@v1
+        with:
+          permission-contents: write
+          permission-workflows: write
       - name: Every repository
         uses: mcanouil/release-actions/token@v1
         with:
@@ -98,7 +109,7 @@ jobs:
         with:
           owner: o
           repositories: ${{ inputs.fork }}
-          permission-workflows: write
+          permission-contents: write
       - name: Another action
         uses: mcanouil/release-actions/land@v1
   reusable:
@@ -106,7 +117,7 @@ jobs:
 EOS
 expected=""
 for step in "No input" "No permission" "Empty permission" "Misspelt permission" "Permission from an expression" \
-  "Every repository" "Unchecked repository" "Another repository than the checked one" "Check that can be skipped"; do
+  "Permission that the App does not have" "Every repository" "Unchecked repository" "Another repository than the checked one" "Check that can be skipped"; do
   expected+="workflow.yml: ${step}"$'\n'
 done
 assert_eq "${expected%$'\n'}" "$(faults "${SCRATCH}/workflow.yml")" "faults of the sample workflow"

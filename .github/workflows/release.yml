@@ -635,9 +635,9 @@ jobs:
           require-app: true
           permission-contents: write
 
-      # The sync of the fork can bring in a change to its workflow files, which
-      # needs the workflows permission. This step also sets the Git identity for
-      # the commit on the fork.
+      # The App has no workflows permission, so the token cannot ask for it. A
+      # sync of the fork that brings in a change to its workflow files fails.
+      # This step also sets the Git identity for the commit on the fork.
       - name: Get the token of the fork
         id: fork-token
         # Sibling reference on its moving major tag, which callers rely on.
@@ -649,7 +649,6 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ inputs.universe-fork }}
           permission-contents: write
-          permission-workflows: write
 
       - name: Find the draft release
         if: ${{ !inputs.dry-run }}

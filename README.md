@@ -403,7 +403,7 @@ jobs:
 
 Before the first release, set up these once in each package repository:
 
-- Install the GitHub App on the package repository and on the fork of `typst/packages`, with `Contents` and `Workflows` write access. The fork sync fails without `Workflows` when an upstream commit touches `.github/workflows`.
+- Install the GitHub App on the package repository and on the fork of `typst/packages`, with `Contents` write access. The release asks for no other permission on the fork, so the fork sync fails when an upstream commit touches `.github/workflows`. Sync the fork by hand that time, with `gh repo sync <owner>/<fork>`, then run Release with `none`.
 - To run Snapshot refresh or Dependency update, give the App `Pull requests` write access on the package repository too.
 - Add the App to the bypass list of the ruleset that protects the default branch, so it can push the bump.
 - Store the App id as the `APP_ID` variable and its private key as the `APP_KEY` secret.

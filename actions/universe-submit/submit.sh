@@ -149,7 +149,7 @@ push_fork() (
 # --- Sync: the clone below is shallow, so the fork must hold its parent commit.
 if [[ ${sync} -eq 1 ]]; then
   GH_TOKEN="${FORK_TOKEN:-${GH_TOKEN:-}}" gh api --method POST "repos/${fork}/merge-upstream" -f branch=main >/dev/null ||
-    die "could not bring ${fork} up to typst/packages main. If its main holds commits of its own, reset it to upstream. If an upstream commit touches .github/workflows, give the token the Workflows permission."
+    die "could not bring ${fork} up to typst/packages main. If its main holds commits of its own, reset it to upstream. If an upstream commit touches .github/workflows, sync the fork by hand, then run again."
   log "Synced ${fork} with typst/packages main."
 fi
 

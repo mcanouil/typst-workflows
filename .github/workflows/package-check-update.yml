@@ -1,0 +1,61 @@
+name: Update package-check
+
+# typst/packages lints with its own HEAD, so the pin of setup-package-check must
+# not fall far behind. The owner reads the upstream diff before the merge.
+on:
+  schedule:
+    - cron: "00 12 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update the typst-package-check pin
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Rewrite the pin
+        id: pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          head="$(git ls-remote https://github.com/typst/package-check HEAD | cut -f1)"
+          .github/scripts/bump-package-check.sh actions/setup-package-check/action.yml "${head}" >>"${GITHUB_OUTPUT}"
+
+      - name: Get the token
+        if: ${{ steps.pin.outputs.changed == 'true' }}
+        id: token
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
+        with:
+          app-id: ${{ vars.APP_ID }}
+          app-key: ${{ secrets.APP_KEY }}
+          require-app: true
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open the pull request
+        if: ${{ steps.pin.outputs.changed == 'true' }}
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/land@v1 # zizmor: ignore[unpinned-uses]
+        with:
+          mode: pull-request
+          merge: none
+          files: actions/setup-package-check/action.yml
+          message: "chore(deps): update typst-package-check"
+          branch: ci/bump-package-check
+          body: |
+            Moves the pinned commit of `typst-package-check`.
+            Read the upstream changes before the merge: https://github.com/typst/package-check/compare/${{ steps.pin.outputs.old }}...${{ steps.pin.outputs.new }}
+          token: ${{ steps.token.outputs.token }}

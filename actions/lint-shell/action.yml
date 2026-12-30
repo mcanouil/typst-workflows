@@ -33,7 +33,6 @@ runs:
           "https://github.com/mvdan/sh/releases/download/v3.14.1/${asset}"
         printf '%s  %s\n' "${sha256}" "${RUNNER_TEMP}/shfmt-bin/shfmt" | shasum -a 256 -c -
         chmod +x "${RUNNER_TEMP}/shfmt-bin/shfmt"
-        printf '%s/shfmt-bin\n' "${RUNNER_TEMP}" >>"${GITHUB_PATH}"
 
     - name: Run shellcheck and shfmt
       shell: bash
@@ -42,4 +41,4 @@ runs:
         SHFMT_PATHS: ${{ inputs.shfmt-paths }}
       run: |
         set -euo pipefail
-        "${GITHUB_ACTION_PATH}/lint-shell.sh" "${SHELLCHECK_PATHS}" "${SHFMT_PATHS}"
+        PATH="${RUNNER_TEMP}/shfmt-bin:${PATH}" "${GITHUB_ACTION_PATH}/lint-shell.sh" "${SHELLCHECK_PATHS}" "${SHFMT_PATHS}"

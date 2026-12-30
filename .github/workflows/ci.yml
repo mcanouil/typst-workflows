@@ -48,8 +48,13 @@ jobs:
       - name: Lint shell scripts
         uses: ./actions/lint-shell # zizmor: ignore[self-repository]
         with:
-          shellcheck-paths: "actions/*/*.sh tests/*.sh"
-          shfmt-paths: "actions/*/*.sh tests/*.sh"
+          shellcheck-paths: ".github/scripts/*.sh actions/*/*.sh tests/*.sh"
+          shfmt-paths: ".github/scripts/*.sh actions/*/*.sh tests/*.sh"
+
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
 
       - name: Run the tests
         shell: bash

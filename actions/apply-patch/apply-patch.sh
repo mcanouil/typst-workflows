@@ -19,8 +19,9 @@ files_list="${FILES_LIST:-}"
 directory="${DIRECTORY:-}"
 
 [[ -s "${patch}" ]] || die "the patch ${patch} is missing or empty."
-[[ -n "${files_list}" && -z "${directory}" ]] || [[ -z "${files_list}" && -n "${directory}" ]] ||
+if [[ -z "${files_list}${directory}" || (-n "${files_list}" && -n "${directory}") ]]; then
   die "give files-list or directory, and not both."
+fi
 if [[ -n "${directory}" ]]; then
   prefix="${directory#./}"
   prefix="${prefix%/}/"

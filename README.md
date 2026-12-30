@@ -447,6 +447,7 @@ The workflows are built from these composite actions, which you can also use on 
 - `actions/update-draft` moves an existing draft release to a commit, replaces its notes and replaces its two archives.
 - `actions/apply-patch` applies a patch that another job made, after a check that it changes only the listed files, or files under one directory, and nothing under `.github/`.
 - `actions/check-name-version` stops the release when the package name or version is not well formed.
+- `actions/check-universe-fork` stops the submission when `universe-fork` is not the name of one repository.
 - `actions/fill-package-cache` compiles a package and its template entrypoint, so that `typst-package-check` finds their dependencies in the Typst cache.
 - `actions/universe-served` asks `packages.typst.org` whether it serves a package version.
 - `actions/universe-submit` checks the pull request token, then syncs the fork, pushes the package and opens or reuses the pull request on `typst/packages`.

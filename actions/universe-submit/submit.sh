@@ -100,9 +100,23 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 
 # --- The payload: the archive, with one root directory, <name>-<version>.
-tar -xzf "${archive}" -C "${tmp}"
-payload="${tmp}/${name}-${version}"
-[[ -d "${payload}" ]] || die "${archive} has no ${name}-${version}/ root directory. Build it with tools/package.sh archive."
+# A build that runs code of the package made the archive, so a member can be a
+# link to a file of the runner, or a Git folder whose configuration runs a
+# command. tar prints a newline or a backslash in a name after a backslash.
+root="${name}-${version}"
+types="$(tar -tvzPf "${archive}" | cut -c 1 | sort -u | tr -d '\n')" || die "could not read ${archive}."
+[[ "${types}" =~ ^[-d]+$ ]] || die "${archive} holds a link or a special file, or no file. Build it with regular files and folders only."
+members="$(tar -tzPf "${archive}")" || die "could not read ${archive}."
+while IFS= read -r member; do
+  case "/${member,,}/" in
+  *\\* | */../* | */.git/*) die "${archive} holds the path ${member}. Build it without Git folders, '..' parts, backslashes and newlines in its paths." ;;
+  esac
+  [[ "${member}" == "${root}" || "${member}" == "${root}/"* ]] || die "${archive} holds ${member}, which is outside its ${root}/ root directory. Build it with tools/package.sh archive."
+done <<<"${members}"
+mkdir "${tmp}/payload"
+tar -xzf "${archive}" -C "${tmp}/payload"
+payload="${tmp}/payload/${root}"
+[[ -d "${payload}" && ! -L "${payload}" ]] || die "${archive} has no ${name}-${version}/ root directory. Build it with tools/package.sh archive."
 manifest_field() {
   awk -F'"' -v key="$1" '$0 ~ "^" key "[[:space:]]*=" { print $2; exit }' "${payload}/typst.toml"
 }
@@ -118,14 +132,19 @@ naming="$(sed -n 's/^Name:[[:space:]]*//p' "${description}" | head -n 1)"
 
 fork_owner="${fork%%/*}"
 upstream_url="${UPSTREAM_URL:-https://github.com/typst/packages.git}"
-if [[ -n "${FORK_URL:-}" ]]; then
-  fork_url="${FORK_URL}"
-elif [[ -n "${FORK_TOKEN:-}" ]]; then
-  fork_url="https://x-access-token:${FORK_TOKEN}@github.com/${fork}.git"
-else
-  fork_url="https://github.com/${fork}.git"
-fi
+fork_url="${FORK_URL:-https://github.com/${fork}.git}"
 package_dir="packages/preview/${name}"
+
+# push_fork [option]: pushes the branch to the fork.
+push_fork() (
+  if [[ -n "${FORK_TOKEN:-}" ]]; then
+    count="${GIT_CONFIG_COUNT:-0}"
+    export "GIT_CONFIG_KEY_${count}=http.https://github.com/${fork}.git/.extraheader"
+    export "GIT_CONFIG_VALUE_${count}=AUTHORIZATION: basic $(printf 'x-access-token:%s' "${FORK_TOKEN}" | base64 | tr -d '\n')"
+    export GIT_CONFIG_COUNT=$((count + 1))
+  fi
+  git -C "${clone}" push --quiet --force "$@" fork "${branch}"
+)
 
 # --- Sync: the clone below is shallow, so the fork must hold its parent commit.
 if [[ ${sync} -eq 1 ]]; then
@@ -204,7 +223,7 @@ body="${tmp}/body.md"
 printf 'branch=%s\n' "${branch}"
 
 if [[ ${dry_run} -eq 1 ]]; then
-  git -C "${clone}" push --quiet --dry-run --force fork "${branch}" ||
+  push_fork --dry-run ||
     die "${fork} refused a dry-run push of ${branch}. Check that the token can write to it."
   log "[dry-run] ${name}:${version} is committed on ${branch}. Nothing was pushed and no pull request was opened."
   git -C "${clone}" show --stat --format='%s' HEAD >&2
@@ -215,7 +234,7 @@ if [[ ${dry_run} -eq 1 ]]; then
 fi
 
 # A run for the same version replaces the branch, which updates its pull request.
-git -C "${clone}" push --quiet --force fork "${branch}" ||
+push_fork ||
   die "${fork} refused the push of ${branch}. Check that the token can write to it, and that --sync ran."
 
 if [[ -n "${pr}" ]]; then

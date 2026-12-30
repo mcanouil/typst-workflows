@@ -98,6 +98,63 @@ err="$(submit --name demo --version 0.3.0 --archive "${SCRATCH}/demo-0.3.0.tar.g
 assert_status 1 "${status}" "manifest mismatch"
 assert_contains "${err}" "names demo:0.3.1, not demo:0.3.0" "manifest mismatch message"
 
+# assert_refused <label> <message> <member>...: submits an archive that holds
+# the members of the build folder, and expects a refusal.
+assert_refused() {
+  local label="$1" message="$2" status=0 err
+  shift 2
+  tar -czPf "${SCRATCH}/bad.tar.gz" -C "${SCRATCH}/build" "$@"
+  err="$(submit --name demo --version 0.4.0 --archive "${SCRATCH}/bad.tar.gz" \
+    --description "${SCRATCH}/update.md" 2>&1 >/dev/null)" || status=$?
+  assert_status 1 "${status}" "${label}"
+  assert_contains "${err}" "${message}" "${label} message"
+}
+
+make_archive demo 0.4.0
+package_root="${SCRATCH}/build/demo-0.4.0"
+printf 'untouched\n' >"${SCRATCH}/victim"
+
+ln -s "${SCRATCH}/victim" "${SCRATCH}/build/body.md"
+assert_refused "symlink named after a file of the script" "holds a link or a special file" demo-0.4.0 body.md
+assert_eq "untouched" "$(<"${SCRATCH}/victim")" "target of the symlink"
+
+ln -s "${SCRATCH}/victim" "${package_root}/link.typ"
+assert_refused "symlink in the package" "holds a link or a special file" demo-0.4.0
+rm "${package_root}/link.typ"
+
+ln "${package_root}/lib.typ" "${package_root}/hard.typ"
+assert_refused "hard link in the package" "holds a link or a special file" demo-0.4.0
+rm "${package_root}/hard.typ"
+
+mv "${package_root}" "${SCRATCH}/build/real"
+ln -s real "${package_root}"
+assert_refused "symlink as the root" "holds a link or a special file" real demo-0.4.0
+rm "${package_root}"
+mv "${SCRATCH}/build/real" "${package_root}"
+
+printf 'stray\n' >"${SCRATCH}/build/stray.txt"
+assert_refused "member outside the root" "stray.txt" demo-0.4.0 stray.txt
+assert_refused "parent folder in a path" "demo-0.4.0/../stray.txt" demo-0.4.0 demo-0.4.0/../stray.txt
+assert_refused "absolute path" "${SCRATCH}/victim" demo-0.4.0 "${SCRATCH}/victim"
+
+printf 'x\n' >"${package_root}/two"$'\n'"lines"
+assert_refused "newline in a name" 'two\nlines' demo-0.4.0
+rm "${package_root}/two"$'\n'"lines"
+
+for folder in .git src/.git src/.GIT; do
+  mkdir -p "${package_root}/${folder}"
+  printf 'x\n' >"${package_root}/${folder}/config"
+  assert_refused "nested ${folder}" "demo-0.4.0/${folder}" demo-0.4.0
+  rm -r "${package_root:?}/${folder%%/*}"
+done
+
+# A name that only starts with .git is not a Git folder.
+printf 'x\n' >"${package_root}/.gitignore"
+tar -czf "${SCRATCH}/demo-0.4.0.tar.gz" -C "${SCRATCH}/build" demo-0.4.0
+out="$(submit --name demo --version 0.4.0 --archive "${SCRATCH}/demo-0.4.0.tar.gz" \
+  --description "${SCRATCH}/update.md" 2>/dev/null)"
+assert_eq "branch=demo-0.4.0" "${out}" "package with a .gitignore"
+
 # --pr reuses the head branch of an open pull request from the fork owner.
 mkdir -p "${SCRATCH}/bin"
 cat >"${SCRATCH}/bin/gh" <<'EOF'
@@ -114,3 +171,42 @@ err="$(STUB_STATE=CLOSED PATH="${SCRATCH}/bin:${PATH}" submit --name demo --vers
   --archive "${SCRATCH}/demo-0.2.0.tar.gz" --description "${SCRATCH}/update.md" --pr=42 2>&1 >/dev/null)" || status=$?
 assert_status 1 "${status}" "closed pull request"
 assert_contains "${err}" "typst/packages#42 is CLOSED" "closed pull request message"
+
+export GIT_LOG="${SCRATCH}/git.log"
+REAL_GIT="$(command -v git)"
+export REAL_GIT
+cat >"${SCRATCH}/bin/git" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$3" != "push" ]]; then
+  printf '%s config-count=%s\n' "$*" "${GIT_CONFIG_COUNT:-0}" >>"${GIT_LOG}"
+  exec "${REAL_GIT}" "$@"
+fi
+printf '%s\n' "$*" >>"${GIT_LOG}"
+cp "$2/.git/config" "${SCRATCH}/clone-config"
+for repository in o/fork typst/packages; do
+  printf '%s=%s\n' "${repository}" \
+    "$("${REAL_GIT}" -C "$2" config --get-urlmatch http.extraheader "https://github.com/${repository}.git")"
+done >"${SCRATCH}/push-headers"
+EOS
+cat >"${SCRATCH}/bin/gh" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$1 $2" == "pr list" ]]; then
+  echo "https://github.com/typst/packages/pull/42"
+fi
+EOS
+chmod +x "${SCRATCH}/bin/git"
+basic="$(printf 'x-access-token:fork-secret' | base64 | tr -d '\n')"
+for mode in --dry-run --sync; do
+  : >"${GIT_LOG}"
+  rm -f "${SCRATCH}/clone-config" "${SCRATCH}/push-headers"
+  (
+    unset FORK_URL
+    FORK_TOKEN=fork-secret PATH="${SCRATCH}/bin:${PATH}" "${script}" --fork o/fork --name demo --version 0.2.0 \
+      --archive "${SCRATCH}/demo-0.2.0.tar.gz" --description "${SCRATCH}/update.md" "${mode}" >/dev/null 2>&1
+  )
+  assert_contains "$(<"${GIT_LOG}")" "remote add fork https://github.com/o/fork.git config-count=0" "${mode}: fork remote"
+  assert_eq "o/fork=AUTHORIZATION: basic ${basic}"$'\n'"typst/packages=" \
+    "$(<"${SCRATCH}/push-headers")" "${mode}: header for the fork alone"
+  leaks="$(grep -hE "fork-secret|${basic}|config-count=[1-9]" "${GIT_LOG}" "${SCRATCH}/clone-config" || true)"
+  assert_eq "" "${leaks}" "${mode}: token outside the environment of the push"
+done

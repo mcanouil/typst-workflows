@@ -12,11 +12,11 @@ A package that calls these workflows provides the files below.
 
 | File | What the workflows expect |
 | --- | --- |
-| `typst.toml` | A `compiler` key, which sets the Typst version that CI installs. The release reads `name`, `repository` and `homepage`, and bumps `version`, which is the source of the current version. |
+| `typst.toml` | A `compiler` key, which sets the Typst version that CI installs. The release reads `name`, `repository` and `homepage`, and bumps `version`, which is the source of the current version. A release needs a `name` that matches `^[a-z0-9][a-z0-9-]*$` and a `version` of the form `x.y.z`. |
 | `CITATION.cff` | A `version` line and a `date-released` line, which the release writes through the `citation` preset. |
 | `tools/check.sh` | The full local suite. It exits 0 when every check passes and 1 otherwise. It accepts extra arguments. |
 | `tools/dry-release.sh` | Stages the package, installs it as `@preview/<name>:<version>`, compiles against that copy, and lints the payload with `typst-package-check`. It honours `XDG_DATA_HOME` and `STAGE_ROOT`. |
-| `tools/package.sh` | `archive <out>` writes `<name>-<version>.tar.gz` and `<name>-<version>.zip`, each with a single `<name>-<version>/` root. |
+| `tools/package.sh` | `archive <out>` writes `<name>-<version>.tar.gz` and `<name>-<version>.zip`, each with a single `<name>-<version>/` root. The release submits the `.tar.gz`, which may hold only regular files and folders under that root: no link, no `.git` folder, no `..` part, and no backslash or newline in a path. |
 | `CHANGELOG.md` | A `## Unreleased` heading, which the bump turns into `## X.Y.Z (YYYY-MM-DD)`. The release notes are the lines under that heading. |
 | `.github/universe.md` | The paragraph that describes the package in the Typst Universe pull request. A package that isn't on Typst Universe yet also needs a line that starts with `Name:` and explains the name. |
 | `.editorconfig` | The indentation that shfmt reads. Keep it out of the published package with the `exclude` list in `typst.toml`. |
@@ -28,7 +28,7 @@ A package that calls these workflows provides the files below.
 `.github/workflows/checks.yml` runs three jobs:
 
 - `suite` runs `tools/check.sh`.
-- `package` installs `typst-package-check` and runs `tools/dry-release.sh`.
+- `package` installs `typst-package-check` at a pinned commit and runs `tools/dry-release.sh`.
 - `lint` runs shellcheck and shfmt over the package's shell scripts.
 
 Every job skips a draft pull request.
@@ -85,6 +85,7 @@ Each site checks out its own ref, so it compiles with the Typst version that its
 The checkout of each site is shallow: it holds one commit and no history.
 If a docs script or `tools/package.sh` reads the history, such as with `git log` or `git describe`, set `full-history: true`.
 Without it, `git describe` in `tools/package.sh` gives only the short commit hash.
+The workflow sets no `GH_TOKEN` while it renders and packages a site, so a docs script that calls `gh` finds no token.
 
 A pull request builds every site and deploys nothing, so a broken page shows up before it lands.
 The deploy writes `versions.json` at the site root, which a version switcher can read on every site.
@@ -157,32 +158,36 @@ The `workflow_dispatch` trigger lets you republish the root from the default bra
 ## Release
 
 `.github/workflows/release.yml` prepares a release and submits it to Typst Universe.
-It runs four jobs:
+It runs the jobs below, in this order:
 
-- `plan` works out the version and tries the bump, so an empty `## Unreleased` fails in seconds. It also refuses a version that already has a release.
-- `checks` runs `checks.yml` on the dispatched commit.
-- `release` bumps the version with [release-actions](https://github.com/mcanouil/release-actions) `bump`, through the `typst` and `citation` presets, which write `version` in `typst.toml` and `version` and `date-released` in `CITATION.cff`, and in each file of `targets`, runs `after-bump`, and builds the archives at that commit. Only then does it push the commit `ci: release X [skip ci]` straight to the default branch with the GitHub App, through the release-actions `land` action, and keep the archives in a draft GitHub Release. Its notes are the changelog section under a `## Changelog` heading, then the notes that GitHub generates, with the merged pull requests and the Full Changelog link.
-- `universe` runs on the `typst-universe` environment, so it waits for your approval. It compiles the package of the draft and its template entrypoint, which fills the Typst package cache, then lints the archive, syncs the fork of `typst/packages`, pushes the package on the branch `<name>-<version>`, and opens the pull request `<name>:<version>`, or reuses the open one. The body lists the changelog section as the changes.
+| Job | Secret | What it does |
+| --- | --- | --- |
+| `probe` | None. | Refuses a real release from a branch other than the default branch, and works out the version. It tries the bump with `after-bump`, so an empty `## Unreleased` fails in seconds. |
+| `plan` | `APP_KEY`. | Checks the package name and version. Refuses a version that has a tag and no published release, and, unless `bump` is `none`, a version that already has a release. |
+| `checks` | None. | Runs `checks.yml` on the dispatched commit. |
+| `build` | None. | Bumps the version with [release-actions](https://github.com/mcanouil/release-actions) `bump`, through the `typst` and `citation` presets, and runs `after-bump`. The presets write `version` in `typst.toml` and `version` and `date-released` in `CITATION.cff`, and `bump` also writes each file of `targets`. The job then builds the archives and hands them over, with a patch of the bump. |
+| `release` | `APP_KEY`. | Applies the patch after a check of its paths, and pushes the commit `ci: release X [skip ci]` to the default branch with the GitHub App, through the release-actions `land` action. It keeps the archives in a draft GitHub Release. |
+| `verify` | None. | Compiles the package and its template entrypoint, which fills the Typst package cache, then lints the archive and records its SHA-256. |
+| `universe` | `APP_KEY` and `UNIVERSE_TOKEN`. | Waits for your approval on the `typst-universe` environment. It submits the archive only if its SHA-256 matches the linted one. |
+
+The notes of the draft are the changelog section under a `## Changelog` heading, then the notes that GitHub generates, with the merged pull requests and the Full Changelog link.
+The `universe` job syncs the fork of `typst/packages`, pushes the package on the branch `<name>-<version>`, and opens the pull request `<name>:<version>`, or reuses the open one.
+The pull request body links the changelog of the package.
 
 ```mermaid
 flowchart TD
-  caller(["caller release.yml<br/>bump, dry-run"]) --> plan
-  subgraph plan["plan"]
-    direction TB
-    p1["try the bump and after-bump, then undo"] --> p2["token<br/>(require-app unless dry-run)"]
-    p2 --> p3["find the release, work out the state"]
-  end
+  caller(["caller release.yml<br/>bump, dry-run"]) --> probe
+  probe["probe<br/>work out the version, try the bump"] --> plan["plan<br/>check name, version and release state"]
   plan --> checks["checks.yml"]
-  plan --> release
-  checks --> release
-  subgraph release["release"]
-    direction TB
-    r1["refuse a moved branch"] --> r2["bump with after-bump"]
-    r2 --> r3["notes, build the archives"]
-    r3 --> r4["land: push to the default branch<br/>(not on a dry run)"] --> r5["draft or update the release"]
-  end
-  release --> universe["universe<br/>lint the archive, submit to Typst Universe"]
+  checks --> build["build<br/>bump, build the archives"]
+  build --> release["release<br/>push the bump, draft the release<br/>(no push or draft on a dry run)"]
+  release --> verify["verify<br/>lint the archive"]
+  verify --> approval{"approval of<br/>typst-universe"}
+  approval --> universe["universe<br/>submit to Typst Universe"]
 ```
+
+The archives travel between the jobs as an artefact that lasts 7 days.
+If you re-run the `verify` job later than that, it finds no archives, so run Release with `none` instead.
 
 With `bump: none`, the run resubmits the current draft after review feedback on `typst/packages`.
 It rebuilds the archives from the default branch, moves the draft to that commit, and force-pushes the same branch, which updates the open pull request.
@@ -191,6 +196,7 @@ It refuses a version that Typst Universe already serves, since that would change
 
 With `dry-run: true`, nothing is pushed to your repository, no draft is created and no pull request is opened.
 The fork is still synced, and `git push --dry-run` checks that the App can write to it.
+A dry run still waits for your approval, and still needs the App and `UNIVERSE_TOKEN`.
 A dry run can start from any branch, while a real release refuses anything but the default branch.
 
 | Input | Type | Default | Use |
@@ -198,9 +204,9 @@ A dry run can start from any branch, while a real release refuses anything but t
 | `bump` | string | | `patch`, `minor`, `major`, or `none` to resubmit the draft. |
 | `dry-run` | boolean | `false` | Rehearses the whole run with no push, no draft and no pull request. |
 | `targets` | string | `""` | YAML list of [release-actions `bump` targets](https://github.com/mcanouil/release-actions#bump) for the files other than `typst.toml` and `CITATION.cff`, which the `typst` and `citation` presets write. A target that repeats a preset target fails the bump. |
-| `after-bump` | string | `""` | A command run after the bump and before the commit, such as `tools/version-check.sh`. The plan job also runs it on its trial bump, so a broken command fails before the checks. A failure stops the run before anything is pushed. The bump commit includes the files it changes or creates, except files that `.gitignore` matches. |
-| `needs-lua`, `needs-quarto`, `needs-imagemagick`, `check-args`, `failure-artifacts`, `shellcheck-paths`, `shfmt-paths` | | as in `checks.yml` | Passed on to the checks. |
-| `universe-fork` | string | `typst-universe-packages` | The fork of `typst/packages`, under the same owner. |
+| `after-bump` | string | `""` | A command run after the bump and before the commit, such as `tools/version-check.sh`. The `probe` job also runs it on its trial bump, so a broken command fails before the checks. A failure stops the run before anything is pushed. The bump commit includes the files it changes or creates, except files that `.gitignore` matches. |
+| `needs-lua`, `needs-quarto`, `needs-imagemagick`, `check-args`, `failure-artifacts`, `shellcheck-paths`, `shfmt-paths` | | as in `checks.yml` | Passed on to the checks. `needs-lua` also installs Lua 5.4 for `after-bump` and `tools/package.sh`. |
+| `universe-fork` | string | `typst-universe-packages` | The name of the fork of `typst/packages`, under the same owner and without it. |
 
 Here's a minimal caller:
 
@@ -241,8 +247,9 @@ jobs:
 Each target must match at least once, or the bump fails before it writes anything.
 The `citation` preset needs `version` and `date-released` lines in `CITATION.cff` before the first release.
 
-A bump cannot change a file under `.github/`, so change such a file by hand.
-`after-bump` and `tools/package.sh` run in a job that holds no secret, but the release still trusts what they write.
+A bump cannot change a file under `.github/`.
+If a target or `after-bump` changes such a file, the run stops before the push, so make that change by hand.
+`after-bump` and `tools/package.sh` run in jobs that hold no secret, but the release still trusts what they write.
 They can change any other file of the bump, except under `.git/` and `.typst-workflows/`, and the release pushes that change to the default branch.
 
 ## Publish
@@ -271,7 +278,8 @@ concurrency:
 jobs:
   publish:
     uses: mcanouil/typst-workflows/.github/workflows/publish.yml@v2
-    secrets: inherit
+    secrets:
+      APP_KEY: ${{ secrets.APP_KEY }}
 
   docs:
     needs: publish
@@ -287,17 +295,22 @@ The new tag renders at the site root, and the default branch renders at `/dev/`.
 ## Snapshot refresh
 
 `.github/workflows/snapshot-refresh.yml` regenerates the visual goldens and lands them.
-It installs Typst from `typst.toml`, Lua 5.4 and ImageMagick, then runs `command`.
-`land` then opens or updates a pull request on `ci/snapshot-refresh`, or pushes to the dispatched branch when `direct` is true.
-A run that changes no golden ends green.
-The job needs the App, because a direct push must bypass the branch rules.
+It runs two jobs:
+
+- `regenerate` holds no secret. It installs Typst from `typst.toml`, Lua 5.4 and ImageMagick, runs `command`, and writes a patch of the goldens.
+- `land` checks that the patch changes only files under `goldens` and nothing under `.github/`. It then opens or updates a pull request on `ci/snapshot-refresh`, or pushes to the dispatched branch when `direct` is true.
+
+A run that changes no golden ends green, and `land` is skipped.
+The `land` job needs the App, because a direct push must bypass the branch rules.
+Without the App, the run stops in `land`, after the goldens are regenerated.
+The calling job only needs `contents: read`.
 
 | Input | Type | Default | Description |
 | --- | --- | --- | --- |
 | `direct` | boolean | `false` | Pushes the goldens to the dispatched branch instead of opening a pull request. |
 | `force` | boolean | `false` | Deletes every golden first, so all snapshots re-mint and orphaned files go. |
 | `merge-method` | string | `squash` | Merge method of the pull request: `squash` or `merge`. |
-| `goldens` | string | `tests/visual/golden` | Directory of the goldens. |
+| `goldens` | string | `tests/visual/golden` | Directory of the goldens, inside the repository. |
 | `command` | string | `lua tools/snapshot/run.lua --update` | Command that regenerates the goldens. |
 
 ```yaml
@@ -319,10 +332,8 @@ permissions:
 jobs:
   refresh:
     uses: mcanouil/typst-workflows/.github/workflows/snapshot-refresh.yml@v2
-    secrets: inherit
-    permissions:
-      contents: write
-      pull-requests: write
+    secrets:
+      APP_KEY: ${{ secrets.APP_KEY }}
     with:
       direct: ${{ inputs.direct }}
       force: ${{ inputs.force }}
@@ -336,6 +347,7 @@ Then `land` opens or updates one pull request on `ci/bump-typst-deps`, which it 
 A pin that is newer than the latest release stays as it is.
 A run that finds nothing to move ends green.
 The caller sets the schedule.
+The calling job only needs `contents: read`, because the job writes with the App token.
 
 | Input | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -355,10 +367,8 @@ permissions:
 jobs:
   bump:
     uses: mcanouil/typst-workflows/.github/workflows/dependency-update.yml@v2
-    secrets: inherit
-    permissions:
-      contents: write
-      pull-requests: write
+    secrets:
+      APP_KEY: ${{ secrets.APP_KEY }}
     with:
       packages: |
         - name: cetz
@@ -409,6 +419,7 @@ jobs:
 Before the first release, set up these once in each package repository:
 
 - Install the GitHub App on the package repository and on the fork of `typst/packages`, with `Contents` and `Workflows` write access. The fork sync fails without `Workflows` when an upstream commit touches `.github/workflows`.
+- To run Snapshot refresh or Dependency update, give the App `Pull requests` write access on the package repository too.
 - Add the App to the bypass list of the ruleset that protects the default branch, so it can push the bump.
 - Store the App id as the `APP_ID` variable and its private key as the `APP_KEY` secret.
 - Create the `typst-universe` environment, with yourself as required reviewer.
@@ -460,6 +471,7 @@ Call everything with `@v2`.
 Each release publishes three tags: `vX.Y.Z`, which never moves, and `vX.Y` and `vX`, which roll forward on to each new release they cover.
 Pin `v2` to get every compatible release, or a fixed `v2.x.y` if you'd rather choose when to move.
 A change that breaks callers starts `v3`.
+Each workflow runs the actions of this repository from its own commit, so a fixed tag or a commit SHA pins the actions too.
 
 Releases are cut by the Version workflow, which you run by hand from `main` with `patch`, `minor` or `major`.
 It uses [release-actions](https://github.com/mcanouil/release-actions): it works out the next version from the latest tag, rolls `## Unreleased` in `CHANGELOG.md`, updates `CITATION.cff`, and pushes the commit `ci: release vX.Y.Z [skip ci]` as the GitHub App.
@@ -474,11 +486,16 @@ Run the checks before you push:
 ```sh
 actionlint -ignore 'property "workflow_(repository|sha)" is not defined in object type'
 actions/lint-shell/lint-shell.sh ".github/scripts/*.sh actions/*/*.sh tests/*.sh" ".github/scripts/*.sh actions/*/*.sh tests/*.sh"
-zizmor .
+GH_TOKEN="$(gh auth token)" zizmor .
 tests/run.sh
 ```
 
-The tests need Bash 4.4 or newer, shellcheck and shfmt.
+The tests need Bash 4.4 or newer, shellcheck, shfmt, `jq` and [`yq`](https://github.com/mikefarah/yq).
+With `GH_TOKEN` set, zizmor also runs its online audits, as CI does.
+
+`.github/workflows/package-check-update.yml` runs each month.
+When `typst/package-check` has a new commit, it opens a pull request that moves the pin of `actions/setup-package-check`.
+Read the upstream changes before you merge it, and add the CHANGELOG entry by hand.
 
 ## Licence
 

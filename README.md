@@ -6,13 +6,16 @@ This repository holds the CI that [gribouille](https://github.com/mcanouil/gribo
 Each package keeps its own checks in its own scripts.
 The workflows here only set up the tools and call those scripts, so a run on your machine and a run in CI do the same thing.
 
+Each caller example grants the permissions that its workflow needs.
+Snapshot refresh and Dependency update need only `contents: read`, because they write with the App token.
+
 ## Repository contract
 
 A package that calls these workflows provides the files below.
 
 | File | What the workflows expect |
 | --- | --- |
-| `typst.toml` | A `compiler` key, which sets the Typst version that CI installs. The release reads `name`, `repository` and `homepage`, and bumps `version`, which is the source of the current version. A release needs a `name` that matches `^[a-z0-9][a-z0-9-]*$` and a `version` of the form `x.y.z`. |
+| `typst.toml` | A `compiler` key, which sets the Typst version that CI installs. The release reads `name`, `repository` and `homepage`, and bumps `version`, which is the source of the current version. A release needs a lowercase `name` of letters, digits and hyphens that starts with a letter or a digit, and a `version` of the form `x.y.z`. |
 | `CITATION.cff` | A `version` line and a `date-released` line, which the release writes through the `citation` preset. |
 | `tools/check.sh` | The full local suite. It exits 0 when every check passes and 1 otherwise. It accepts extra arguments. |
 | `tools/dry-release.sh` | Stages the package, installs it as `@preview/<name>:<version>`, compiles against that copy, and lints the payload with `typst-package-check`. It honours `XDG_DATA_HOME` and `STAGE_ROOT`. |
@@ -85,7 +88,7 @@ Each site checks out its own ref, so it compiles with the Typst version that its
 The checkout of each site is shallow: it holds one commit and no history.
 If a docs script or `tools/package.sh` reads the history, such as with `git log` or `git describe`, set `full-history: true`.
 Without it, `git describe` in `tools/package.sh` gives only the short commit hash.
-The workflow sets no `GH_TOKEN` while it renders and packages a site, so a docs script that calls `gh` finds no token.
+Docs scripts and `tools/package.sh` run without a token, so a `gh` call in them fails.
 
 A pull request builds every site and deploys nothing, so a broken page shows up before it lands.
 The deploy writes `versions.json` at the site root, which a version switcher can read on every site.
@@ -162,41 +165,27 @@ It runs the jobs below, in this order:
 
 | Job | Secret | What it does |
 | --- | --- | --- |
-| `probe` | None. | Refuses a real release from a branch other than the default branch, and works out the version. It tries the bump with `after-bump`, so an empty `## Unreleased` fails in seconds. |
+| `probe` | None. | Refuses a real release from a branch other than the default branch, and works out the version. An empty `## Unreleased` or a broken `after-bump` fails here, in seconds. |
 | `plan` | `APP_KEY`. | Checks the package name and version. Refuses a version that has a tag and no published release, and, unless `bump` is `none`, a version that already has a release. |
 | `checks` | None. | Runs `checks.yml` on the dispatched commit. |
-| `build` | None. | Bumps the version with [release-actions](https://github.com/mcanouil/release-actions) `bump`, through the `typst` and `citation` presets and your `targets`, and runs `after-bump`. It then builds the archives and hands them over, with a patch of the bump. |
-| `release` | `APP_KEY`. | Applies the patch after a check of its paths, and pushes the commit `ci: release X [skip ci]` to the default branch with the GitHub App, through the release-actions `land` action. It keeps the archives in a draft GitHub Release. |
-| `verify` | None. | Compiles the package and its template entrypoint, which fills the Typst package cache, then lints the archive and records its SHA-256. |
-| `universe` | `APP_KEY` and `UNIVERSE_TOKEN`. | Waits for your approval on the `typst-universe` environment. It submits the archive only if its SHA-256 matches the linted one. |
+| `build` | None. | Bumps the version with [release-actions](https://github.com/mcanouil/release-actions) `bump`, through the `typst` and `citation` presets and your `targets`, runs `after-bump`, and builds the archives. |
+| `release` | `APP_KEY`. | Pushes the commit `ci: release X [skip ci]` to the default branch with the GitHub App, through the release-actions `land` action, and keeps the archives in a draft GitHub Release. |
+| `verify` | None. | Compiles the package and its template entrypoint, then lints the archive. |
+| `universe` | `APP_KEY` and `UNIVERSE_TOKEN`. | Waits for your approval on the `typst-universe` environment, then submits the linted archive. |
 
 The notes of the draft are the changelog section under a `## Changelog` heading, then the notes that GitHub generates, with the merged pull requests and the Full Changelog link.
 The `universe` job syncs the fork of `typst/packages`, pushes the package on the branch `<name>-<version>`, and opens the pull request `<name>:<version>`, or reuses the open one.
 The pull request body links the changelog of the package.
 
-```mermaid
-flowchart TD
-  caller(["caller release.yml<br/>bump, dry-run"]) --> probe
-  probe["probe<br/>work out the version, try the bump"] --> plan["plan<br/>check name, version and release state"]
-  plan --> checks["checks.yml"]
-  checks --> build["build<br/>bump, build the archives"]
-  build --> release["release<br/>push the bump, draft the release<br/>(no push or draft on a dry run)"]
-  release --> verify["verify<br/>lint the archive"]
-  verify --> approval{"approval of<br/>typst-universe"}
-  approval --> universe["universe<br/>submit to Typst Universe"]
-```
-
-The archives travel between the jobs as an artefact that lasts 7 days.
-If you re-run the `verify` job later than that, it finds no archives, so run Release with `none` instead.
+If you re-run `verify` more than 7 days after the build, the archives are gone, so run Release with `none` instead.
 
 With `bump: none`, the run resubmits the current draft after review feedback on `typst/packages`.
 It rebuilds the archives from the default branch, moves the draft to that commit, and force-pushes the same branch, which updates the open pull request.
 If a run pushed the version and then stopped before the draft, `bump: none` creates the draft.
 It refuses a version that Typst Universe already serves, since that would change bytes it has accepted.
 
-With `dry-run: true`, nothing is pushed to your repository, no draft is created and no pull request is opened.
+With `dry-run: true`, nothing is pushed to your repository, no draft is created and no pull request is opened, but the run still waits for your approval and needs the App and `UNIVERSE_TOKEN`.
 The fork is still synced, and `git push --dry-run` checks that the App can write to it.
-A dry run still waits for your approval, and still needs the App and `UNIVERSE_TOKEN`.
 A dry run can start from any branch, while a real release refuses anything but the default branch.
 
 | Input | Type | Default | Use |
@@ -301,7 +290,6 @@ It runs two jobs:
 
 A run that changes no golden ends green, and `land` is skipped.
 Only `land` needs the App, because a direct push must bypass the branch rules, so a run without it fails after the goldens are regenerated.
-The calling job only needs `contents: read`.
 
 | Input | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -345,7 +333,6 @@ Then `land` opens or updates one pull request on `ci/bump-typst-deps`, which it 
 A pin that is newer than the latest release stays as it is.
 A run that finds nothing to move ends green.
 The caller sets the schedule.
-The calling job only needs `contents: read`, because the job writes with the App token.
 
 | Input | Type | Default | Description |
 | --- | --- | --- | --- |

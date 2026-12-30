@@ -1,0 +1,34 @@
+name: Apply a patch
+description: Apply a patch that another job made, after a check that it changes only the listed files.
+
+inputs:
+  patch:
+    description: "The patch, as git diff --binary writes it."
+    required: true
+  files-list:
+    description: "A file that holds the paths that the patch can change, one per line."
+    required: true
+
+outputs:
+  files:
+    description: "The paths of files-list, one per line, for the files input of land."
+    value: ${{ steps.apply.outputs.files }}
+
+runs:
+  using: composite
+  steps:
+    - name: Apply the patch
+      id: apply
+      shell: bash
+      env:
+        PATCH: ${{ inputs.patch }}
+        FILES_LIST: ${{ inputs.files-list }}
+      run: |
+        set -euo pipefail
+        "${GITHUB_ACTION_PATH}/apply-patch.sh"
+        delimiter="$(openssl rand -hex 16)"
+        {
+          echo "files<<${delimiter}"
+          cat "${FILES_LIST}"
+          echo "${delimiter}"
+        } >>"${GITHUB_OUTPUT}"

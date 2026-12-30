@@ -30,8 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
 
     steps:
       # A pull request opened with the default token starts no workflow, so
@@ -44,12 +43,13 @@ jobs:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
           require-app: true
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Checkout repository
-        # zizmor: ignore[artipacked] the land step pushes with the credentials of this checkout.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          token: ${{ steps.token.outputs.token }}
+          persist-credentials: false
 
       - name: Checkout the workflow source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

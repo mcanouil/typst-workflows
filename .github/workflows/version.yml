@@ -47,16 +47,16 @@ jobs:
           # The default token cannot pass the pull request rule of the default
           # branch, so a missing App stops the run before anything is written.
           require-app: true
+          permission-contents: write
 
       - name: Checkout repository
-        # zizmor: ignore[artipacked] the land step pushes with the credentials of this checkout.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Every tag but no history, since the bump reads the latest tag with
           # git tag --list.
           fetch-depth: 1
           fetch-tags: true
-          token: ${{ steps.token.outputs.token }}
+          persist-credentials: false
 
       - name: Bump the version
         id: bump
@@ -106,6 +106,7 @@ jobs:
           files: ${{ steps.bump.outputs.files }}
           version: ${{ steps.bump.outputs.version }}
           tag-prefix: ${{ env.TAG_PREFIX }}
+          token: ${{ steps.token.outputs.token }}
 
       - name: Compose the release body
         id: notes

@@ -437,6 +437,7 @@ The workflows are built from these composite actions, which you can also use on 
 - `actions/resolve-quarto` picks the Quarto version for the docs workflow: the one requested, or the pre-release when an extension needs a Quarto newer than the latest stable release.
 - `actions/find-release` finds the release of a version, draft or published, and the id of one of its assets.
 - `actions/update-draft` moves an existing draft release to a commit, replaces its notes and replaces its two archives.
+- `actions/apply-patch` applies a patch that another job made, after a check that it changes only the listed files and no workflow file.
 - `actions/fill-package-cache` compiles a package and its template entrypoint, so that `typst-package-check` finds their dependencies in the Typst cache.
 - `actions/universe-served` asks `packages.typst.org` whether it serves a package version.
 - `actions/universe-submit` checks the pull request token, then syncs the fork, pushes the package and opens or reuses the pull request on `typst/packages`.

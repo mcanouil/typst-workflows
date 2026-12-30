@@ -46,6 +46,11 @@ on:
       universe-fork:
         type: string
         default: "typst-universe-packages"
+    secrets:
+      APP_KEY:
+        required: false
+      UNIVERSE_TOKEN:
+        required: false
     outputs:
       version:
         value: ${{ jobs.plan.outputs.version }}
@@ -54,15 +59,16 @@ permissions:
   contents: read
 
 jobs:
-  plan:
-    name: Plan the release
+  # after-bump, the checks and tools/package.sh are code of the caller, so they
+  # run only in jobs that hold no secret: probe, checks and build.
+  probe:
+    name: Work out the version
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       name: ${{ steps.version.outputs.name }}
       version: ${{ steps.version.outputs.version }}
       date: ${{ steps.version.outputs.date }}
-      state: ${{ steps.release.outputs.state }}
     steps:
       # land refuses a release off the default branch, but bump none never
       # calls land, and a real run must not draft or submit from another
@@ -78,8 +84,9 @@ jobs:
           exit 1
 
       - name: Checkout repository
-        # zizmor: ignore[artipacked] the ls-remote of the last plan step reads the remote with the credentials of this checkout.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Check the bump
         shell: bash
@@ -95,31 +102,16 @@ jobs:
             ;;
           esac
 
-      - name: Checkout the workflow source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: .typst-workflows
-          sparse-checkout: actions
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Hide the workflow source from Git
-        shell: bash
-        run: echo '/.typst-workflows/' >>.git/info/exclude
-
       - name: Set up Lua
         if: ${{ inputs.bump != 'none' && inputs.after-bump != '' && inputs.needs-lua }}
         uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13
         with:
           luaVersion: "5.4"
 
-      # The bump and after-bump are tried and undone, so that an empty Unreleased
-      # section, a target with no match, or a broken after-bump command stops
-      # the run in seconds rather than after the checks.
+      # An empty Unreleased section, a target with no match, or a broken
+      # after-bump command stops the run in seconds rather than after the checks.
       - name: Try the bump
-        id: probe
+        id: bump
         if: ${{ inputs.bump != 'none' }}
         # Sibling reference on its moving major tag, which callers rely on.
         uses: mcanouil/release-actions/bump@v1 # zizmor: ignore[unpinned-uses]
@@ -129,18 +121,13 @@ jobs:
           targets: ${{ inputs.targets }}
           after-bump: ${{ inputs.after-bump }}
 
-      - name: Undo the bump
-        if: ${{ inputs.bump != 'none' }}
-        shell: bash
-        run: git checkout -- .
-
       - name: Work out the version
         id: version
         shell: bash
         env:
           BUMP: ${{ inputs.bump }}
-          PROBE_VERSION: ${{ steps.probe.outputs.version }}
-          PROBE_DATE: ${{ steps.probe.outputs.date }}
+          PROBE_VERSION: ${{ steps.bump.outputs.version }}
+          PROBE_DATE: ${{ steps.bump.outputs.date }}
         run: |
           set -euo pipefail
           name="$(awk -F'"' '/^name[[:space:]]*=/ { print $2; exit }' typst.toml)"
@@ -158,6 +145,36 @@ jobs:
           } >>"${GITHUB_OUTPUT}"
           echo "Releasing ${name} ${version}."
 
+  plan:
+    name: Plan the release
+    needs: probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      name: ${{ needs.probe.outputs.name }}
+      version: ${{ needs.probe.outputs.version }}
+      date: ${{ needs.probe.outputs.date }}
+      state: ${{ steps.release.outputs.state }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
       # The release job pushes the version as the App, so a missing App stops
       # here rather than after the checks. A dry run pushes nothing.
       - name: Get the token
@@ -168,13 +185,14 @@ jobs:
           app-id: ${{ vars.APP_ID }}
           app-key: ${{ secrets.APP_KEY }}
           require-app: ${{ !inputs.dry-run }}
+          permission-contents: write
 
       - name: Find the release
         id: release
         uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
-          version: ${{ steps.version.outputs.version }}
-          asset: ${{ steps.version.outputs.name }}-${{ steps.version.outputs.version }}.tar.gz
+          version: ${{ needs.probe.outputs.version }}
+          asset: ${{ needs.probe.outputs.name }}-${{ needs.probe.outputs.version }}.tar.gz
           token: ${{ steps.token.outputs.token }}
 
       # A resubmission after the merge on typst/packages would replace the draft
@@ -184,8 +202,8 @@ jobs:
         if: ${{ inputs.bump == 'none' }}
         uses: ./.typst-workflows/actions/universe-served # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
-          name: ${{ steps.version.outputs.name }}
-          version: ${{ steps.version.outputs.version }}
+          name: ${{ needs.probe.outputs.name }}
+          version: ${{ needs.probe.outputs.version }}
 
       # bump none on a version with no release finishes a run that pushed the
       # bump and then stopped, so the version must already have its notes.
@@ -195,17 +213,18 @@ jobs:
         # Sibling reference on its moving major tag, which callers rely on.
         uses: mcanouil/release-actions/notes@v1 # zizmor: ignore[unpinned-uses]
         with:
-          version: ${{ steps.version.outputs.version }}
+          version: ${{ needs.probe.outputs.version }}
           section-heading: ""
 
       - name: Check the release state
         shell: bash
         env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
           BUMP: ${{ inputs.bump }}
           STATE: ${{ steps.release.outputs.state }}
           SERVED: ${{ steps.served.outputs.served }}
-          NAME: ${{ steps.version.outputs.name }}
-          VERSION: ${{ steps.version.outputs.version }}
+          NAME: ${{ needs.probe.outputs.name }}
+          VERSION: ${{ needs.probe.outputs.version }}
           NOTES: ${{ steps.notes.outputs.body-file }}
         run: |
           set -euo pipefail
@@ -227,8 +246,12 @@ jobs:
               exit 1
             fi
           fi
-          if git ls-remote --exit-code --tags origin "refs/tags/${VERSION}" >/dev/null; then
+          if answer="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${VERSION}" --silent 2>&1)"; then
             echo "::error::Tag ${VERSION} exists with no published release. Delete the tag, or publish its release by hand, then dispatch again."
+            exit 1
+          fi
+          if [[ "${answer}" != *"HTTP 404"* ]]; then
+            echo "::error::Could not check for the tag ${VERSION}: ${answer//$'\n'/ }"
             exit 1
           fi
 
@@ -245,45 +268,19 @@ jobs:
       shellcheck-paths: ${{ inputs.shellcheck-paths }}
       shfmt-paths: ${{ inputs.shfmt-paths }}
 
-  release:
-    name: Write the version and draft the release
+  build:
+    name: Build the archives
     needs: [plan, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      sha: ${{ steps.land.outputs.sha || github.sha }}
     env:
-      DRY_RUN: ${{ inputs.dry-run }}
       NAME: ${{ needs.plan.outputs.name }}
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - name: Get the token
-        id: token
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
-        with:
-          app-id: ${{ vars.APP_ID }}
-          app-key: ${{ secrets.APP_KEY }}
-
       - name: Checkout repository
-        # zizmor: ignore[artipacked] the land step pushes with the credentials of this checkout.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          token: ${{ steps.token.outputs.token }}
-
-      - name: Checkout the workflow source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: .typst-workflows
-          sparse-checkout: actions
-          sparse-checkout-cone-mode: false
           persist-credentials: false
-
-      - name: Hide the workflow source from Git
-        shell: bash
-        run: echo '/.typst-workflows/' >>.git/info/exclude
 
       - name: Set up Lua
         if: ${{ inputs.needs-lua }}
@@ -291,20 +288,7 @@ jobs:
         with:
           luaVersion: "5.4"
 
-      # The checks ran on the dispatched commit, so the release refuses any other.
-      - name: Refuse a moved branch
-        shell: bash
-        run: |
-          set -euo pipefail
-          head="$(git ls-remote origin "refs/heads/${GITHUB_REF_NAME}" | cut -f1)"
-          if [[ "${head}" != "${GITHUB_SHA}" ]]; then
-            echo "::error::${GITHUB_REF_NAME} moved from ${GITHUB_SHA} to ${head} after the dispatch, so the checks did not see ${head}. Dispatch the release again."
-            exit 1
-          fi
-
-      # The commit stays on the runner until the notes and the archives are
-      # built, so that a failure there leaves the branch as it was. The date is
-      # the plan's, so that a run across midnight writes one date.
+      # The date is the plan's, so that a run across midnight writes one date.
       - name: Write the version
         id: bump
         if: ${{ inputs.bump != 'none' }}
@@ -329,33 +313,6 @@ jobs:
             exit 1
           fi
 
-      # With bump none there is no notes-file, so the section is read from the
-      # changelog by version.
-      - name: Read the release notes
-        id: notes
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/release-actions/notes@v1 # zizmor: ignore[unpinned-uses]
-        with:
-          notes-file: ${{ steps.bump.outputs.notes-file }}
-          version: ${{ needs.plan.outputs.version }}
-          section-heading: ""
-
-      # The release carries the changelog section under a heading, then the notes
-      # GitHub generates: the merged pull requests and the Full Changelog link.
-      # This step runs before the push, so a failure leaves the branch as it was; the
-      # release commit holds no pull request, so the dispatched commit gives the
-      # same generated notes.
-      - name: Compose the release body
-        id: release-notes
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/release-actions/notes@v1 # zizmor: ignore[unpinned-uses]
-        with:
-          notes-file: ${{ steps.bump.outputs.notes-file }}
-          version: ${{ needs.plan.outputs.version }}
-          tag: ${{ needs.plan.outputs.version }}
-          generate-notes: true
-          token: ${{ steps.token.outputs.token }}
-
       - name: Build the package archives
         shell: bash
         run: |
@@ -375,6 +332,124 @@ jobs:
           path: ${{ runner.temp }}/assets
           retention-days: 7
 
+      - name: Write the patch of the bump
+        if: ${{ inputs.bump != 'none' }}
+        shell: bash
+        env:
+          FILES: ${{ steps.bump.outputs.files }}
+          NOTES_FILE: ${{ steps.bump.outputs.notes-file }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/bump"
+          mapfile -t files <<<"${FILES}"
+          git add -A -- "${files[@]}"
+          git diff --cached --binary --no-renames HEAD -- "${files[@]}" >"${RUNNER_TEMP}/bump/bump.patch"
+          printf '%s\n' "${files[@]}" >"${RUNNER_TEMP}/bump/files.txt"
+          cp "${NOTES_FILE}" "${RUNNER_TEMP}/bump/release-notes.md"
+
+      - name: Upload the bump
+        if: ${{ inputs.bump != 'none' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-bump
+          path: ${{ runner.temp }}/bump
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Write the version and draft the release
+    needs: [plan, checks, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.land.outputs.sha || github.sha }}
+    env:
+      DRY_RUN: ${{ inputs.dry-run }}
+      NAME: ${{ needs.plan.outputs.name }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
+      # The checks ran on the dispatched commit, so the release refuses any other.
+      - name: Refuse a moved branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)" || {
+            echo "::error::Could not read the tip of ${GITHUB_REF_NAME}. Dispatch the release again."
+            exit 1
+          }
+          if [[ "${head}" != "${GITHUB_SHA}" ]]; then
+            echo "::error::${GITHUB_REF_NAME} moved from ${GITHUB_SHA} to ${head} after the dispatch, so the checks did not see ${head}. Dispatch the release again."
+            exit 1
+          fi
+
+      - name: Download the archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-archives
+          path: ${{ runner.temp }}/assets
+
+      - name: Download the bump
+        if: ${{ inputs.bump != 'none' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-bump
+          path: ${{ runner.temp }}/bump
+
+      - name: Apply the bump
+        id: bump
+        if: ${{ inputs.bump != 'none' }}
+        uses: ./.typst-workflows/actions/apply-patch # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
+        with:
+          patch: ${{ runner.temp }}/bump/bump.patch
+          files-list: ${{ runner.temp }}/bump/files.txt
+
+      - name: Get the token
+        id: token
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
+        with:
+          app-id: ${{ vars.APP_ID }}
+          app-key: ${{ secrets.APP_KEY }}
+          permission-contents: write
+
+      # The release carries the changelog section under a heading, then the notes
+      # GitHub generates: the merged pull requests and the Full Changelog link.
+      # This step runs before the push, so a failure leaves the branch as it was; the
+      # release commit holds no pull request, so the dispatched commit gives the
+      # same generated notes. With bump none there is no notes-file, so the
+      # section is read from the changelog by version.
+      - name: Compose the release body
+        id: release-notes
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/notes@v1 # zizmor: ignore[unpinned-uses]
+        with:
+          notes-file: ${{ inputs.bump != 'none' && format('{0}/bump/release-notes.md', runner.temp) || '' }}
+          version: ${{ needs.plan.outputs.version }}
+          tag: ${{ needs.plan.outputs.version }}
+          generate-notes: true
+          token: ${{ steps.token.outputs.token }}
+
       # The App bypasses the pull request rule of the default branch, and
       # [skip ci] keeps the checks and the docs from running on a tree that the
       # checks job has already seen. A dry run keeps the bump on the runner.
@@ -387,6 +462,7 @@ jobs:
           mode: push
           files: ${{ steps.bump.outputs.files }}
           version: ${{ needs.plan.outputs.version }}
+          token: ${{ steps.token.outputs.token }}
 
       # From here, the version is on the branch. If this step fails, dispatch
       # with bump none, which creates the missing draft.

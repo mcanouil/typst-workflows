@@ -87,11 +87,8 @@ done
 
 # A random delimiter cannot occur in a value, so a value cannot end its block
 # early and set another output.
-new_delimiter() {
-  od -An -N16 -tx1 /dev/urandom | tr -d ' \n'
-}
-body_delimiter="$(new_delimiter)"
-files_delimiter="$(new_delimiter)"
+body_delimiter="$(openssl rand -hex 16)"
+files_delimiter="$(openssl rand -hex 16)"
 
 echo "any=true"
 echo "subject=${subject}"

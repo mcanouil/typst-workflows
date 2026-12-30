@@ -83,8 +83,7 @@ jobs:
 
       - name: Build the matrix
         id: matrix
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/docs-matrix # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/docs-matrix # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           main-as-latest: ${{ inputs.main-as-latest }}
 
@@ -147,8 +146,7 @@ jobs:
       # Read after the ref switch, so each site compiles with its own pin.
       - name: Set up Typst
         id: typst
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
 
       - name: Restore the figure cache
         if: ${{ inputs.figure-cache != '' }}
@@ -161,8 +159,7 @@ jobs:
 
       - name: Resolve the Quarto version
         id: quarto
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/resolve-quarto # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/resolve-quarto # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           version: ${{ inputs.quarto-version }}
 
@@ -281,8 +278,7 @@ jobs:
           persist-credentials: false
 
       - name: Wait for the Pages artefact
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/wait-pages-artifact # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/wait-pages-artifact # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           name: ${{ env.PAGES_ARTIFACT }}
 

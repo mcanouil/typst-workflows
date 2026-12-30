@@ -81,20 +81,6 @@ jobs:
         # zizmor: ignore[artipacked] the ls-remote of the last plan step reads the remote with the credentials of this checkout.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Checkout the workflow source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: .typst-workflows
-          sparse-checkout: actions
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Hide the workflow source from Git
-        shell: bash
-        run: echo '/.typst-workflows/' >>.git/info/exclude
-
       - name: Check the bump
         shell: bash
         env:
@@ -108,6 +94,20 @@ jobs:
             exit 1
             ;;
           esac
+
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
 
       - name: Set up Lua
         if: ${{ inputs.bump != 'none' && inputs.after-bump != '' && inputs.needs-lua }}
@@ -171,8 +171,7 @@ jobs:
 
       - name: Find the release
         id: release
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           version: ${{ steps.version.outputs.version }}
           asset: ${{ steps.version.outputs.name }}-${{ steps.version.outputs.version }}.tar.gz
@@ -183,8 +182,7 @@ jobs:
       - name: Ask Typst Universe
         id: served
         if: ${{ inputs.bump == 'none' }}
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/universe-served # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/universe-served # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           name: ${{ steps.version.outputs.name }}
           version: ${{ steps.version.outputs.version }}
@@ -237,8 +235,7 @@ jobs:
   checks:
     name: Checks
     needs: plan
-    # GitHub reads this path from the workflow commit that the caller pins.
-    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
     with:
       needs-lua: ${{ inputs.needs-lua }}
       needs-quarto: ${{ inputs.needs-quarto }}
@@ -412,8 +409,7 @@ jobs:
       # and replaces its assets here.
       - name: Update the draft
         if: ${{ !inputs.dry-run && needs.plan.outputs.state == 'draft' }}
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/update-draft # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/update-draft # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           version: ${{ needs.plan.outputs.version }}
           name: ${{ needs.plan.outputs.name }}
@@ -500,8 +496,7 @@ jobs:
       - name: Find the draft release
         if: ${{ !inputs.dry-run }}
         id: draft
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           version: ${{ needs.plan.outputs.version }}
           asset: ${{ needs.plan.outputs.name }}-${{ needs.plan.outputs.version }}.tar.gz
@@ -526,12 +521,10 @@ jobs:
             >"${RUNNER_TEMP}/assets/${NAME}-${VERSION}.tar.gz"
 
       - name: Set up Typst
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
 
       - name: Set up typst-package-check
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/setup-package-check # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/setup-package-check # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
 
       - name: Extract the archive
         shell: bash
@@ -543,8 +536,7 @@ jobs:
           mv "${check}/${NAME}-${VERSION}" "${check}/${NAME}/${VERSION}"
 
       - name: Fill the Typst package cache
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/fill-package-cache # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/fill-package-cache # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           package: ${{ runner.temp }}/check/${{ needs.plan.outputs.name }}/${{ needs.plan.outputs.version }}
           name: ${{ needs.plan.outputs.name }}
@@ -558,8 +550,7 @@ jobs:
 
       - name: Submit
         id: submit
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/universe-submit # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/universe-submit # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           name: ${{ needs.plan.outputs.name }}
           version: ${{ needs.plan.outputs.version }}

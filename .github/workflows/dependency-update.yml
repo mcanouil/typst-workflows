@@ -67,8 +67,7 @@ jobs:
 
       - name: Bump the pins
         id: pins
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/bump-pins # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/bump-pins # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           packages: ${{ inputs.packages }}
           token: ${{ steps.token.outputs.token }}

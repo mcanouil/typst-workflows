@@ -70,8 +70,7 @@ jobs:
 
       - name: Find the release
         id: release
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           version: ${{ steps.version.outputs.version }}
           asset: ${{ steps.version.outputs.name }}-${{ steps.version.outputs.version }}.tar.gz
@@ -80,8 +79,7 @@ jobs:
       - name: Ask Typst Universe
         id: served
         if: ${{ steps.release.outputs.state == 'draft' }}
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/universe-served # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/universe-served # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
         with:
           name: ${{ steps.version.outputs.name }}
           version: ${{ steps.version.outputs.version }}

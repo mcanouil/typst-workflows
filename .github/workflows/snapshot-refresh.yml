@@ -84,8 +84,7 @@ jobs:
         run: echo '/.typst-workflows/' >>.git/info/exclude
 
       - name: Set up Typst
-        # Read from the checkout of the workflow commit that the caller pins.
-        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository]
+        uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
 
       - name: Set up Lua
         uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13

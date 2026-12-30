@@ -51,7 +51,6 @@ jobs:
             -ignore 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"' \
             -ignore 'property "workflow_(repository|sha)" is not defined in object type'
 
-      # This step lints with the action at the commit under test.
       - name: Lint shell scripts
         uses: ./actions/lint-shell # zizmor: ignore[self-repository]
         with:

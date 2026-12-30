@@ -108,9 +108,8 @@ jobs:
         with:
           persist-credentials: false
           # The release site renders wholly from the tag: pages, site
-          # configuration and Typst sources move together. The full ref name
-          # stops a branch with the same name from replacing the tag.
-          ref: ${{ (matrix.ref != '' && format('refs/tags/{0}', matrix.ref)) || inputs.ref }}
+          # configuration and Typst sources move together.
+          ref: ${{ matrix.ref || inputs.ref }}
           # The values are strings because the number 0 is false in an expression.
           fetch-depth: ${{ inputs.full-history && '0' || '1' }}
 

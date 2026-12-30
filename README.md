@@ -84,6 +84,7 @@ Before the first tag, the calling ref renders alone at the root with the `no-rel
 Each site checks out its own ref, so it compiles with the Typst version that its own `typst.toml` pins.
 The checkout of each site is shallow: it holds one commit and no history.
 If a docs script or `tools/package.sh` reads the history, such as with `git log` or `git describe`, set `full-history: true`.
+Without it, `git describe` in `tools/package.sh` gives only the short commit hash.
 
 A pull request builds every site and deploys nothing, so a broken page shows up before it lands.
 The deploy writes `versions.json` at the site root, which a version switcher can read on every site.
@@ -96,7 +97,7 @@ The deploy writes `versions.json` at the site root, which a version switcher can
 | `figure-cache` | string | `""` | The typst-render cache to restore and save, such as `docs/.quarto/typst-render`. |
 | `dev-archive` | boolean | `false` | Writes a dated `tools/package.sh archive` into the development site. |
 | `main-as-latest` | boolean | `false` | Renders the root from the default branch instead of the latest tag, still labelled with the tag's version. |
-| `full-history` | boolean | `false` | Clones all branches, tags and commits before each site renders. Without it, `git describe` in `tools/package.sh` gives only the short commit hash. |
+| `full-history` | boolean | `false` | Clones all branches, tags and commits before each site renders. |
 
 `main-as-latest` is for a change that touches the docs and not the package, such as a typo, a new guide page or a social card.
 The root shows it straight away, without a release.

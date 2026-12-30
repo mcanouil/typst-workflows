@@ -21,7 +21,7 @@ index="${3:-}"
 if [[ -z "${index}" ]]; then
   index="$(mktemp)"
   trap 'rm -f "${index}"' EXIT
-  curl -fsSL --retry 3 "${url}" -o "${index}" ||
+  curl -fsSL --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 "${url}" -o "${index}" ||
     die "could not download ${url}. Run the workflow again in a few minutes."
 fi
 

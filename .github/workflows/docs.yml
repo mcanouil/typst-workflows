@@ -96,7 +96,6 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
     env:
-      GH_TOKEN: ${{ github.token }}
       QUARTO_TYPST: typst
       VERSION: ${{ matrix.version }}
     steps:

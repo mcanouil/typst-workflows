@@ -85,13 +85,18 @@ for part in "${subject_parts[@]:1}"; do
   subject+=", ${part}"
 done
 
+# A random delimiter cannot occur in a value, so a value cannot end its block
+# early and set another output.
+body_delimiter="$(openssl rand -hex 16)"
+files_delimiter="$(openssl rand -hex 16)"
+
 echo "any=true"
 echo "subject=${subject}"
-echo "body<<EOF"
+echo "body<<${body_delimiter}"
 echo "Automated bump of the Typst toolchain dependencies."
 echo
 printf '%s\n' "${body_lines[@]}"
-echo "EOF"
-echo "files<<EOF"
+echo "${body_delimiter}"
+echo "files<<${files_delimiter}"
 printf '%s\n' "${changed[@]}" | awk '!seen[$0]++'
-echo "EOF"
+echo "${files_delimiter}"

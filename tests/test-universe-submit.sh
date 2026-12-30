@@ -114,3 +114,44 @@ err="$(STUB_STATE=CLOSED PATH="${SCRATCH}/bin:${PATH}" submit --name demo --vers
   --archive "${SCRATCH}/demo-0.2.0.tar.gz" --description "${SCRATCH}/update.md" --pr=42 2>&1 >/dev/null)" || status=$?
 assert_status 1 "${status}" "closed pull request"
 assert_contains "${err}" "typst/packages#42 is CLOSED" "closed pull request message"
+
+# With a fork token, only the environment of `git push` holds the token. The Git
+# stub records each call, and in place of a push it records what Git would send.
+export GIT_LOG="${SCRATCH}/git.log"
+REAL_GIT="$(command -v git)"
+export REAL_GIT
+cat >"${SCRATCH}/bin/git" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$3" != "push" ]]; then
+  printf '%s config-count=%s\n' "$*" "${GIT_CONFIG_COUNT:-0}" >>"${GIT_LOG}"
+  exec "${REAL_GIT}" "$@"
+fi
+printf '%s\n' "$*" >>"${GIT_LOG}"
+cp "$2/.git/config" "${SCRATCH}/clone-config"
+for repository in o/fork typst/packages; do
+  printf '%s=%s\n' "${repository}" \
+    "$("${REAL_GIT}" -C "$2" config --get-urlmatch http.extraheader "https://github.com/${repository}.git")"
+done >"${SCRATCH}/push-headers"
+EOS
+cat >"${SCRATCH}/bin/gh" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$1 $2" == "pr list" ]]; then
+  echo "https://github.com/typst/packages/pull/42"
+fi
+EOS
+chmod +x "${SCRATCH}/bin/git"
+basic="$(printf 'x-access-token:fork-secret' | base64 | tr -d '\n')"
+for mode in --dry-run --sync; do
+  : >"${GIT_LOG}"
+  rm -f "${SCRATCH}/clone-config" "${SCRATCH}/push-headers"
+  (
+    unset FORK_URL
+    FORK_TOKEN=fork-secret PATH="${SCRATCH}/bin:${PATH}" "${script}" --fork o/fork --name demo --version 0.2.0 \
+      --archive "${SCRATCH}/demo-0.2.0.tar.gz" --description "${SCRATCH}/update.md" "${mode}" >/dev/null 2>&1
+  )
+  assert_contains "$(<"${GIT_LOG}")" "remote add fork https://github.com/o/fork.git config-count=0" "${mode}: fork remote"
+  assert_eq "o/fork=AUTHORIZATION: basic ${basic}"$'\n'"typst/packages=" \
+    "$(<"${SCRATCH}/push-headers")" "${mode}: header for the fork alone"
+  leaks="$(grep -hE "fork-secret|${basic}|config-count=[1-9]" "${GIT_LOG}" "${SCRATCH}/clone-config" || true)"
+  assert_eq "" "${leaks}" "${mode}: token outside the environment of the push"
+done

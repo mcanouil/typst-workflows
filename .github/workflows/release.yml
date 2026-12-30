@@ -516,12 +516,15 @@ jobs:
             fi
           } >>"${GITHUB_STEP_SUMMARY}"
 
-  universe:
-    name: Submit to Typst Universe
+  # The lint compiles the package and runs a binary from a cache, so it stays in
+  # a job that holds no secret.
+  verify:
+    name: Lint the archive
     needs: [plan, release]
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: typst-universe
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
     env:
       NAME: ${{ needs.plan.outputs.name }}
       VERSION: ${{ needs.plan.outputs.version }}
@@ -545,62 +548,20 @@ jobs:
         shell: bash
         run: echo '/.typst-workflows/' >>.git/info/exclude
 
-      # One token for this repository, whose draft holds the archive, and for
-      # the fork, which the App syncs and pushes to.
-      - name: Create GitHub App token
-        id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
-        with:
-          client-id: ${{ vars.APP_ID }}
-          private-key: ${{ secrets.APP_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: |
-            ${{ github.event.repository.name }}
-            ${{ inputs.universe-fork }}
-
-      # The git identity of the App, for the commit on the fork. The token
-      # above stays, because it reaches the fork as well as this repository.
-      - name: Set up the Git user
-        # Sibling reference on its moving major tag, which callers rely on.
-        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
-        with:
-          app-id: ${{ vars.APP_ID }}
-          app-key: ${{ secrets.APP_KEY }}
-
-      # The archives in a dry run. A real run then replaces the archive with the
-      # one in the draft.
       - name: Download the release artefact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release-archives
           path: ${{ runner.temp }}/assets
 
-      - name: Find the draft release
-        if: ${{ !inputs.dry-run }}
-        id: draft
-        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
-        with:
-          version: ${{ needs.plan.outputs.version }}
-          asset: ${{ needs.plan.outputs.name }}-${{ needs.plan.outputs.version }}.tar.gz
-          token: ${{ steps.app-token.outputs.token }}
-
-      # The submitted bytes are the bytes of the draft release.
-      - name: Download the archive of the draft release
-        if: ${{ !inputs.dry-run }}
+      # Before the lint, so that nothing the lint runs can change the archive first.
+      - name: Hash the archive
+        id: hash
         shell: bash
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          ASSET_ID: ${{ steps.draft.outputs.asset-id }}
         run: |
           set -euo pipefail
-          if [[ -z "${ASSET_ID}" ]]; then
-            echo "::error::The draft release ${VERSION} has no ${NAME}-${VERSION}.tar.gz. Dispatch the release again with bump none."
-            exit 1
-          fi
-          mkdir -p "${RUNNER_TEMP}/assets"
-          gh api -H "Accept: application/octet-stream" \
-            "repos/${GITHUB_REPOSITORY}/releases/assets/${ASSET_ID}" \
-            >"${RUNNER_TEMP}/assets/${NAME}-${VERSION}.tar.gz"
+          sha256="$(sha256sum "${RUNNER_TEMP}/assets/${NAME}-${VERSION}.tar.gz" | cut -d ' ' -f 1)"
+          echo "sha256=${sha256}" >>"${GITHUB_OUTPUT}"
 
       - name: Set up Typst
         uses: ./.typst-workflows/actions/setup-typst # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
@@ -630,6 +591,111 @@ jobs:
           set -euo pipefail
           typst-package-check check "${RUNNER_TEMP}/check/${NAME}/${VERSION}"
 
+  universe:
+    name: Submit to Typst Universe
+    needs: [plan, release, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: typst-universe
+    env:
+      NAME: ${{ needs.plan.outputs.name }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Checkout the workflow source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .typst-workflows
+          sparse-checkout: actions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Hide the workflow source from Git
+        shell: bash
+        run: echo '/.typst-workflows/' >>.git/info/exclude
+
+      # The draft of this repository holds the archive, and only a token that can
+      # write sees a draft.
+      - name: Get the token
+        id: token
+        if: ${{ !inputs.dry-run }}
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
+        with:
+          app-id: ${{ vars.APP_ID }}
+          app-key: ${{ secrets.APP_KEY }}
+          require-app: true
+          permission-contents: write
+
+      # The sync of the fork can bring in a change to its workflow files, which
+      # needs the workflows permission. This step also sets the Git identity for
+      # the commit on the fork.
+      - name: Get the token of the fork
+        id: fork-token
+        # Sibling reference on its moving major tag, which callers rely on.
+        uses: mcanouil/release-actions/token@v1 # zizmor: ignore[unpinned-uses]
+        with:
+          app-id: ${{ vars.APP_ID }}
+          app-key: ${{ secrets.APP_KEY }}
+          require-app: true
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.universe-fork }}
+          permission-contents: write
+          permission-workflows: write
+
+      - name: Find the draft release
+        if: ${{ !inputs.dry-run }}
+        id: draft
+        uses: ./.typst-workflows/actions/find-release # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
+        with:
+          version: ${{ needs.plan.outputs.version }}
+          asset: ${{ needs.plan.outputs.name }}-${{ needs.plan.outputs.version }}.tar.gz
+          token: ${{ steps.token.outputs.token }}
+
+      # The submitted bytes are the bytes of the draft release. A dry run has no
+      # draft, so it takes the artefact.
+      - name: Download the archive of the draft release
+        if: ${{ !inputs.dry-run }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ASSET_ID: ${{ steps.draft.outputs.asset-id }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ASSET_ID}" ]]; then
+            echo "::error::The draft release ${VERSION} has no ${NAME}-${VERSION}.tar.gz. Dispatch the release again with bump none."
+            exit 1
+          fi
+          mkdir -p "${RUNNER_TEMP}/assets"
+          gh api -H "Accept: application/octet-stream" \
+            "repos/${GITHUB_REPOSITORY}/releases/assets/${ASSET_ID}" \
+            >"${RUNNER_TEMP}/assets/${NAME}-${VERSION}.tar.gz"
+
+      - name: Download the release artefact
+        if: ${{ inputs.dry-run }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-archives
+          path: ${{ runner.temp }}/assets
+
+      - name: Refuse an archive that was not linted
+        shell: bash
+        env:
+          LINTED: ${{ needs.verify.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          found="$(sha256sum "${RUNNER_TEMP}/assets/${NAME}-${VERSION}.tar.gz" | cut -d ' ' -f 1)"
+          if [[ "${found}" != "${LINTED}" ]]; then
+            echo "::error::The SHA-256 of ${NAME}-${VERSION}.tar.gz is ${found}, but the verify job linted ${LINTED:-no archive}. Dispatch the release again with bump none."
+            exit 1
+          fi
+
       - name: Submit
         id: submit
         uses: ./.typst-workflows/actions/universe-submit # zizmor: ignore[self-repository] read from the workflow commit that the caller pins.
@@ -638,7 +704,7 @@ jobs:
           version: ${{ needs.plan.outputs.version }}
           archive: ${{ runner.temp }}/assets/${{ needs.plan.outputs.name }}-${{ needs.plan.outputs.version }}.tar.gz
           fork: ${{ github.repository_owner }}/${{ inputs.universe-fork }}
-          fork-token: ${{ steps.app-token.outputs.token }}
+          fork-token: ${{ steps.fork-token.outputs.token }}
           pr-token: ${{ secrets.UNIVERSE_TOKEN }}
           changelog: CHANGELOG.md
           dry-run: ${{ inputs.dry-run }}

@@ -118,14 +118,21 @@ naming="$(sed -n 's/^Name:[[:space:]]*//p' "${description}" | head -n 1)"
 
 fork_owner="${fork%%/*}"
 upstream_url="${UPSTREAM_URL:-https://github.com/typst/packages.git}"
-if [[ -n "${FORK_URL:-}" ]]; then
-  fork_url="${FORK_URL}"
-elif [[ -n "${FORK_TOKEN:-}" ]]; then
-  fork_url="https://x-access-token:${FORK_TOKEN}@github.com/${fork}.git"
-else
-  fork_url="https://github.com/${fork}.git"
-fi
+fork_url="${FORK_URL:-https://github.com/${fork}.git}"
 package_dir="packages/preview/${name}"
+
+# push_fork [option]: pushes the branch to the fork. The token goes through the
+# environment of this subshell, so that no file or process list holds it. The
+# key names the fork, so Git sends the token to no other repository.
+push_fork() (
+  if [[ -n "${FORK_TOKEN:-}" ]]; then
+    count="${GIT_CONFIG_COUNT:-0}"
+    export "GIT_CONFIG_KEY_${count}=http.https://github.com/${fork}.git/.extraheader"
+    export "GIT_CONFIG_VALUE_${count}=AUTHORIZATION: basic $(printf 'x-access-token:%s' "${FORK_TOKEN}" | base64 | tr -d '\n')"
+    export GIT_CONFIG_COUNT=$((count + 1))
+  fi
+  git -C "${clone}" push --quiet --force "$@" fork "${branch}"
+)
 
 # --- Sync: the clone below is shallow, so the fork must hold its parent commit.
 if [[ ${sync} -eq 1 ]]; then
@@ -204,7 +211,7 @@ body="${tmp}/body.md"
 printf 'branch=%s\n' "${branch}"
 
 if [[ ${dry_run} -eq 1 ]]; then
-  git -C "${clone}" push --quiet --dry-run --force fork "${branch}" ||
+  push_fork --dry-run ||
     die "${fork} refused a dry-run push of ${branch}. Check that the token can write to it."
   log "[dry-run] ${name}:${version} is committed on ${branch}. Nothing was pushed and no pull request was opened."
   git -C "${clone}" show --stat --format='%s' HEAD >&2
@@ -215,7 +222,7 @@ if [[ ${dry_run} -eq 1 ]]; then
 fi
 
 # A run for the same version replaces the branch, which updates its pull request.
-git -C "${clone}" push --quiet --force fork "${branch}" ||
+push_fork ||
   die "${fork} refused the push of ${branch}. Check that the token can write to it, and that --sync ran."
 
 if [[ -n "${pr}" ]]; then

@@ -8,6 +8,9 @@ on:
     outputs:
       version:
         value: ${{ jobs.publish.outputs.version }}
+    secrets:
+      APP_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -67,6 +70,7 @@ jobs:
           # The default token cannot see a draft release, so without the App
           # the draft would look missing.
           require-app: true
+          permission-contents: write
 
       - name: Find the release
         id: release

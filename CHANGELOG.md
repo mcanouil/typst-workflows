@@ -4,8 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- feat: The release and publish workflows declare the secrets they read, so a caller can pass `APP_KEY` and `UNIVERSE_TOKEN` by name. `secrets: inherit` keeps working. (#31)
 - fix: The workflows run the internal actions and checks of the commit that the caller pins. Before, a caller that pinned a fixed version, a branch or a commit still ran those of the `v2` tag. (#29)
 - fix: The checks and release workflows now lint a package with a pinned commit of `typst-package-check`. Before, each run built whatever the upstream `HEAD` was at that moment. (#30)
+- fix: The release workflow runs `after-bump` and `tools/package.sh` in jobs that hold no secret, and a separate job checks the bump and pushes it. A bump that changes a file under `.github/workflows/` now stops the run before the push. (#31)
+- fix: The release, publish and dependency update workflows ask for an App token with only the permissions they use, and no checkout stores it. (#31)
 
 ## 2.9.1 (2026-11-24)
 

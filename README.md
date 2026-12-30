@@ -223,7 +223,9 @@ concurrency:
 jobs:
   release:
     uses: mcanouil/typst-workflows/.github/workflows/release.yml@v2
-    secrets: inherit
+    secrets:
+      APP_KEY: ${{ secrets.APP_KEY }}
+      UNIVERSE_TOKEN: ${{ secrets.UNIVERSE_TOKEN }}
     with:
       bump: ${{ inputs.bump }}
       dry-run: ${{ inputs.dry-run }}

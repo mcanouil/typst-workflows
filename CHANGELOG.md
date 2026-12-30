@@ -4,21 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-- feat: The release and publish workflows declare the secrets they read, so a caller can pass `APP_KEY` and `UNIVERSE_TOKEN` by name. `secrets: inherit` keeps working. (#31)
+- feat: The release, publish, snapshot refresh and dependency update workflows declare the secrets they read, so a caller can pass them by name. `secrets: inherit` keeps working. (#31)
 - fix: The workflows run the internal actions and checks of the commit that the caller pins. Before, a caller that pinned a fixed version, a branch or a commit still ran those of the `v2` tag. (#29)
 - fix: The checks and release workflows now lint a package with a pinned commit of `typst-package-check`. Before, each run built whatever the upstream `HEAD` was at that moment. (#30)
 - fix: The release workflow runs `after-bump` and `tools/package.sh` in jobs that hold no secret, and a separate job checks the bump and pushes it. (#31)
-- fix: The release, publish and dependency update workflows ask for an App token with only the permissions they use, and no checkout stores it. (#31)
+- fix: The release, publish and dependency update workflows ask for an App token with only the permissions they use, and no checkout stores it. The job that calls the dependency update workflow only needs `contents: read`. (#31)
 - fix: The snapshot refresh workflow runs `command` in a job that holds no secret, and a separate job checks that the change stays under `goldens` and lands it. The calling job only needs `contents: read`. (#32)
 - fix: The release and snapshot refresh workflows refuse a change to any file under `.github/`, and stop before the push. If a bump target or `after-bump` changes such a file, make that change by hand. (#33)
-- fix: The release workflow stops when the package name or version in `typst.toml` is not well formed. The version must be `x.y.z`. (#33)
+- fix: The release workflow now stops when the package name or version in `typst.toml` is not well formed. The name must match `^[a-z0-9][a-z0-9-]*$`, and the version must be `x.y.z`. (#33)
 - fix: A re-run of the failed release jobs replaces the artefacts of the earlier attempt, so the upload does not stop on an artefact that already exists. (#33)
 - fix: The docs workflow no longer sets `GH_TOKEN` while it renders and packages the site. A docs script that calls `gh` now finds no token. (#34)
 - fix: A release note or file name cannot add an output to the dependency update step, because each multi-line value now ends with a random delimiter. (#34)
 - fix: The downloads from `quarto.org` and `packages.typst.org` now time out and retry, so a stalled server cannot hold a job. (#34)
 - fix: The release workflow lints the archive in a new `verify` job that holds no secret, and submits it to Typst Universe only when its SHA-256 matches the linted one. The approval of the `typst-universe` environment now comes after the lint. (#36)
 - fix: The Typst Universe submission uses one App token for the package repository and one for the fork, and keeps the fork token out of the remote URL. (#36)
-- fix: The Typst Universe submission refuses an archive that holds a link, a `.git` folder, or a path outside `<name>-<version>/`. (#36)
+- fix: The Typst Universe submission refuses an archive that holds anything other than regular files and folders under `<name>-<version>/`. It also refuses a `.git` folder. (#36)
 - fix: The release workflow stops when `universe-fork` is not the name of one repository. An empty value would give an App token for every repository of the installation. (#36)
 - perf: The docs workflow now clones only the commit that each site renders. A docs script or `tools/package.sh` that reads the history needs the new `full-history: true` input. (#35)
 

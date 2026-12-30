@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 - fix: The Typst Universe submission uses one App token for the package repository and one for the fork, and keeps the fork token out of the remote URL. (#36)
 - fix: The Typst Universe submission refuses an archive that holds anything other than regular files and folders under `<name>-<version>/`. It also refuses a `.git` folder. (#36)
 - fix: The release workflow stops when `universe-fork` is not the name of one repository. An empty value would give an App token for every repository of the installation. (#36)
+- fix: The App token for the fork asks for `contents: write` only, so the App needs no `Workflows` permission. When an upstream commit touches `.github/workflows`, sync the fork by hand. (#39)
 - perf: The docs workflow now clones only the commit that each site renders. A docs script or `tools/package.sh` that reads the history needs the new `full-history: true` input. (#35)
 
 ## 2.9.1 (2026-11-24)

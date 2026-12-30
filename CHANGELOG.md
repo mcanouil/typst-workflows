@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 - fix: The docs workflow no longer sets `GH_TOKEN` while it renders and packages the site. A docs script that calls `gh` now finds no token. (#34)
 - fix: A release note or file name cannot add an output to the dependency update step, because each multi-line value now ends with a random delimiter. (#34)
 - fix: The downloads from `quarto.org` and `packages.typst.org` now time out and retry, so a stalled server cannot hold a job. (#34)
+- perf: The docs workflow now clones only the commit that each site renders. A docs script or `tools/package.sh` that reads the history needs the new `full-history: true` input. (#35)
 
 ## 2.9.1 (2026-11-24)
 
